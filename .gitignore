@@ -7,3 +7,5 @@ dist/
 test-appdata/
 live-direct-test/
 upgrade.py
+release/
+ui-preview.png

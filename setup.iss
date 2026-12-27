@@ -8,7 +8,7 @@ DefaultGroupName=FetchFlow
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputDir=..\..\outputs
+OutputDir=release
 OutputBaseFilename=FetchFlow-Setup
 Compression=lzma2/fast
 SolidCompression=yes
@@ -29,3 +29,4 @@ Name: "{autodesktop}\FetchFlow"; Filename: "{app}\FetchFlow.exe"; Tasks: desktop
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Run]
 Filename: "{app}\FetchFlow.exe"; Description: "Launch FetchFlow"; Flags: nowait postinstall skipifsilent
+
