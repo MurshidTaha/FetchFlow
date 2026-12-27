@@ -9,3 +9,5 @@ live-direct-test/
 upgrade.py
 release/
 ui-preview.png
+tools-cache/
+upgrade-v12.py

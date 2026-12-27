@@ -6,6 +6,7 @@ from PySide6.QtGui import QFont,QDesktopServices
 from PySide6.QtWidgets import *
 from engine import *
 from browser_bridge import BrowserBridge
+from advanced import discover, synchronize, release_info, fetch_update, VERSION, DEFAULT_TYPES
 from PySide6.QtGui import QAction
 
 APPDIR=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FetchFlow'
@@ -20,6 +21,8 @@ def human(n):
 class Bridge(QObject):
     progress=Signal(str,dict)
     done=Signal(str,str,str)
+    advanced=Signal(str,object)
+    capture=Signal(str,object)
 
 class AddDialog(QDialog):
     def __init__(self,parent,url=''):
@@ -33,6 +36,7 @@ class AddDialog(QDialog):
         self.connections=QSpinBox(); self.connections.setRange(1,12); self.connections.setValue(4); form.addRow('Connections / fragments',self.connections)
         self.limit=QSpinBox(); self.limit.setRange(0,100000); self.limit.setSuffix(' KB/s'); self.limit.setSpecialValueText('Unlimited'); form.addRow('Speed limit',self.limit)
         self.browser=QComboBox(); self.browser.addItems(['None','chrome','edge','firefox']); form.addRow('Authorized browser session',self.browser)
+        self.sync=QSpinBox(); self.sync.setRange(0,10080); self.sync.setSuffix(' min'); self.sync.setSpecialValueText('Off'); form.addRow('Refresh interval (direct files)',self.sync)
         self.delay=QSpinBox(); self.delay.setRange(0,1440); self.delay.setSuffix(' min'); self.delay.setSpecialValueText('Now'); form.addRow('Start after',self.delay)
         layout.addLayout(form); note=QLabel('Use public or authorized links. Media sites may require sign-in or change their download support. Watermark-free source availability varies.'); note.setWordWrap(True); note.setStyleSheet('color:#64748b'); layout.addWidget(note)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.button(QDialogButtonBox.Ok).setText('Add to queue'); buttons.accepted.connect(self.validate); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
@@ -49,7 +53,7 @@ class AddDialog(QDialog):
             host=urlparse(url).hostname.lower()
             media_domains=('tiktok.com','facebook.com','fb.watch','instagram.com','youtube.com','youtu.be','vimeo.com','dailymotion.com','x.com','twitter.com','reddit.com','t.me','telegram.me','twitch.tv')
             mode='Media' if any(host==d or host.endswith('.'+d) for d in media_domains) else 'Direct file'
-        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=self.folder.text(),format='MP3' if self.format.currentText()=='MP3' else 'MP4',quality=self.quality.currentText(),connections=self.connections.value(),limit=self.limit.value(),browser=self.browser.currentText(),start_at=time.time()+self.delay.value()*60,name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname,status='Queued',received=0,total=0,speed=0,output='',error='')
+        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=self.folder.text(),format='MP3' if self.format.currentText()=='MP3' else 'MP4',quality=self.quality.currentText(),connections=self.connections.value(),limit=self.limit.value(),browser=self.browser.currentText(),start_at=time.time()+self.delay.value()*60,sync_interval=self.sync.value()*60 if mode=='Direct file' else 0,name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname,status='Queued',received=0,total=0,speed=0,output='',error='')
 
 class LogoDialog(QDialog):
     def __init__(self,parent):
@@ -92,7 +96,7 @@ class LogoDialog(QDialog):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle('FetchFlow — Download Manager | Muhammad Taha'); self.resize(1280,760)
-        self.jobs=[]; self.running={}; self.paused_queue=False; self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished)
+        self.jobs=[]; self.running={}; self.paused_queue=False; self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished); self.bridge.advanced.connect(self.advanced_result); self.bridge.capture.connect(self.accept_capture)
         try:self.jobs=json.loads(STORE.read_text(encoding='utf-8'))
         except Exception:pass
         for j in self.jobs:
@@ -112,13 +116,14 @@ class Window(QMainWindow):
         actions.addStretch(); self.search=QLineEdit(); self.search.setPlaceholderText('Search downloads'); self.search.textChanged.connect(self.render); actions.addWidget(self.search); mid.addLayout(actions)
         self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['File / URL','Status','Size','Progress','Speed','ETA','Type']); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().hide(); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch); self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.Stretch); self.table.setColumnWidth(1,110); self.table.setColumnWidth(2,85); self.table.setColumnWidth(4,90); self.table.setColumnWidth(5,70); self.table.setColumnWidth(6,85); self.table.itemDoubleClicked.connect(lambda _:self.open_file()); mid.addWidget(self.table,1)
         self.details=QLabel('Select a download to view its details.'); self.details.setWordWrap(True); self.table.itemSelectionChanged.connect(self.show_details); mid.addWidget(self.details)
-        self.browser_bridge=BrowserBridge(APPDIR,self.bridge_url)
+        self.browser_bridge=BrowserBridge(APPDIR,self.bridge_url,capture=self.capture_url)
         menu=self.menuBar().addMenu('Downloads')
-        for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings)]:
+        for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Check for updates',self.check_update)]:
             action=QAction(label,self); action.triggered.connect(fn); menu.addAction(action)
-        self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.1 • Developed by Muhammad Taha'))
+        self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.2 • Developed by Muhammad Taha'))
         self.incoming=[]; self.incoming_lock=threading.Lock()
         self.browser_bridge.start()
+        self.update_pending=False; QTimer.singleShot(5000,self.check_update_silent)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(700); self.last_clip=QApplication.clipboard().text(); self.render(); self.save()
     def save(self):
         tmp=STORE.with_suffix('.tmp'); tmp.write_text(json.dumps(self.jobs,indent=2),encoding='utf-8'); os.replace(tmp,STORE)
@@ -128,18 +133,90 @@ class Window(QMainWindow):
         if dialog.exec():self.jobs.insert(0,dialog.job()); self.save(); self.render()
     def bridge_url(self,url):
         with self.incoming_lock:self.incoming.append(url)
+    def accept_capture(self,url,request):
+        with request['lock']:
+            if request['cancelled']:return
+            try:
+                job=self.make_job(url)
+                self.jobs.insert(0,job)
+                self.save()
+                self.render()
+                request['accepted']=True
+            except Exception:
+                request['accepted']=False
+            finally:request['done'].set()
+    def capture_url(self,url):
+        request={'done':threading.Event(),'lock':threading.Lock(),'accepted':False,'cancelled':False}
+        self.bridge.capture.emit(url,request)
+        if not request['done'].wait(8):
+            with request['lock']:request['cancelled']=True
+        return request['accepted']
+    def make_job(self,url):
+        host=urlparse(url).hostname.lower()
+        media=('tiktok.com','facebook.com','fb.watch','instagram.com','youtube.com','youtu.be','vimeo.com','dailymotion.com','x.com','twitter.com','reddit.com','t.me','telegram.me','twitch.tv')
+        mode='Media' if any(host==d or host.endswith('.'+d) for d in media) else 'Direct file'
+        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=str(Path.home()/'Downloads'),format='MP4',quality='Best',connections=4,limit=0,browser='None',start_at=0,name=urlparse(url).path.split('/')[-1] or host,status='Queued',received=0,total=0,speed=0,output='',error='')
+    def grab_site(self):
+        url,ok=QInputDialog.getText(self,'Website grabber','Website URL')
+        if not ok or not valid_url(url):return
+        types,ok=QInputDialog.getText(self,'File types','Comma-separated extensions',text=DEFAULT_TYPES)
+        if not ok:return
+        self.details.setText('Discovering website links…')
+        def worker():
+            try:self.bridge.advanced.emit('crawl',discover(url,types))
+            except Exception as e:self.bridge.advanced.emit('error',str(e))
+        threading.Thread(target=worker,daemon=True).start()
+    def check_update_silent(self):
+        self.check_update(True)
+    def check_update(self,silent=False):
+        if self.update_pending:return
+        self.update_pending=True
+        def worker():
+            try:self.bridge.advanced.emit('silent-update' if silent else 'update',release_info())
+            except Exception as e:self.bridge.advanced.emit('silent-error' if silent else 'update-error',str(e))
+        threading.Thread(target=worker,daemon=True).start()
+    def advanced_result(self,kind,value):
+        if kind=='crawl':
+            if not value:QMessageBox.information(self,'Website grabber','No matching files found.');return
+            urls,ok=QInputDialog.getMultiLineText(self,'Discovered links','Review and remove unwanted links','\n'.join(value))
+            if ok:self.add_urls([url.strip() for url in urls.splitlines() if valid_url(url.strip())])
+        elif kind in ('update','silent-update'):
+            self.update_pending=False
+            if not value:
+                if kind=='update':QMessageBox.information(self,'Updates','FetchFlow is up to date.')
+                return
+            if QMessageBox.question(self,'Update available',f'FetchFlow {value["version"]} is available. Download and install it?')!=QMessageBox.Yes:return
+            self.update_pending=True
+            def worker():
+                try:self.bridge.advanced.emit('installer',fetch_update(value,APPDIR/'updates'))
+                except Exception as e:self.bridge.advanced.emit('update-error',str(e))
+            threading.Thread(target=worker,daemon=True).start()
+        elif kind=='installer':
+            self.update_pending=False
+            if self.running:
+                QMessageBox.information(self,'Update downloaded',f'Finish active transfers, then run {value}')
+                return
+            subprocess.Popen([value],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            self.close()
+        elif kind.endswith('error'):
+            self.update_pending=False
+            if kind!='silent-error':QMessageBox.warning(self,'FetchFlow',str(value))
     def browser_settings(self):
         QMessageBox.information(self,'Browser integration',f'Load the included browser-extension folder in Chrome or Edge developer mode. Open its options and enter this pairing code:\n\n{self.browser_bridge.token}\n\nKeep FetchFlow running.')
     def batch(self):
         text,ok=QInputDialog.getMultiLineText(self,'Import URLs','Paste one HTTP(S) URL per line')
         if not ok:return
         urls=list(dict.fromkeys(x.strip() for x in text.splitlines() if valid_url(x.strip())))
+        self.add_urls(urls)
+    def add_urls(self,urls):
         if not urls:return
         dialog=AddDialog(self,urls[0])
         if dialog.exec():
             base=dialog.job()
             for url in urls:
                 job=dict(base,url=url,id=uuid.uuid4().hex,name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname)
+                if dialog.mode.currentText()=='Auto':job['mode']=self.make_job(url)['mode']
+                if job['mode']!='Direct file':job['sync_interval']=0
                 self.jobs.insert(0,job)
             self.save();self.render()
     def export_urls(self):
@@ -196,6 +273,8 @@ class Window(QMainWindow):
                 self.last_clip=value
                 if valid_url(value):self.add(value)
         if self.paused_queue:return
+        for j in self.jobs:
+            if j['status']=='Completed' and j.get('sync_interval',0) and time.time()>=j.get('next_sync',float('inf')):j.update(status='Queued',start_at=0)
         for j in reversed(self.jobs):
             if len(self.running)>=self.max_active.value():break
             if j['status']=='Queued' and time.time()>=j.get('start_at',0):self.start(j)
@@ -204,7 +283,7 @@ class Window(QMainWindow):
         copy=dict(j)
         def worker():
             try:
-                result=(media_download if copy['mode']=='Media' else direct_download)(copy,stop,lambda data:self.bridge.progress.emit(copy['id'],data))
+                result=(media_download if copy['mode']=='Media' else synchronize if copy.get('sync_interval') else direct_download)(copy,stop,lambda data:self.bridge.progress.emit(copy['id'],data))
                 self.bridge.done.emit(copy['id'],result,'')
             except Paused:self.bridge.done.emit(copy['id'],'','Paused')
             except Exception as e:self.bridge.done.emit(copy['id'],'',str(e))
@@ -215,9 +294,10 @@ class Window(QMainWindow):
     def finished(self,id,output,error):
         self.running.pop(id,None);j=next((j for j in self.jobs if j['id']==id),None)
         if j:
-            j.update(status='Completed' if output else ('Paused' if error=='Paused' else 'Failed'),output=output,error='' if error=='Paused' else error,speed=0)
+            j.update(status='Completed' if output else ('Paused' if error=='Paused' else 'Failed'),output=output or (j.get('output','') if j.get('sync_interval') else ''),error='' if error=='Paused' else error,speed=0)
             if error and error!='Paused' and j.get('attempts',0)<2 and any(word in error.lower() for word in ('timeout','connection','temporarily','incomplete transfer')):
                 j.update(status='Queued',attempts=j.get('attempts',0)+1,start_at=time.time()+15)
+            if output and j.get('sync_interval'):j['next_sync']=time.time()+j['sync_interval']
             if output:j.update(total=Path(output).stat().st_size,received=Path(output).stat().st_size,name=Path(output).name)
             self.save();self.render()
     def pause(self):

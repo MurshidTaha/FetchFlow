@@ -13,7 +13,7 @@ Download **FetchFlow-Setup.exe** from the GitHub Releases page, run the installe
 - Parallel HTTP(S) transfers, pause and resume when the server supports stable byte ranges, per-download speed limits and concurrent jobs.
 - Persistent queue, scheduled start, bulk URL import/export, categories, pause all, resume queue and transient-failure retries.
 - Media quality selection, MP3 extraction, optional authorized browser sessions and local logo masking/interpolation.
-- Browser integration for Chromium browsers through an optional extension with a local pairing code. The toolbar sends a detected media or page URL; context menus send links. Automatic forwarding is opt-in and leaves the browser's own download running.
+- Browser integration for Chromium browsers through an optional extension with a local pairing code. The toolbar sends a detected media or page URL; context menus send links. Automatic browser takeover is opt-in: FetchFlow saves the job before the extension cancels the browser transfer. If handoff fails, the browser transfer resumes.
 - Per-user Windows installer, Start menu shortcut and uninstaller.
 
 ## Use
@@ -26,14 +26,21 @@ Download **FetchFlow-Setup.exe** from the GitHub Releases page, run the installe
 
 ## Compatibility
 
-Direct downloads depend on server support. Media extractors can change with site updates; sign-in and private posts may be unsupported. DRM is not supported. Watermark-free sources vary, and interpolation can leave artifacts. Telegram public posts are not universally supported. Browser integration does not intercept every browser protocol or automatically replace the browser's transfer. The browser extension is unpacked and requires manual installation. FetchFlow is an independent application with its own interface.
+Direct downloads depend on server support. Media extractors can change with site updates; sign-in and private posts may be unsupported. DRM is not supported. Watermark-free sources vary, and interpolation can leave artifacts. Telegram public posts are not universally supported. Browser takeover handles HTTP(S) downloads when the paired app is running. Browser-authenticated downloads may require a fresh authorized link. The Chrome/Edge extension is unpacked and requires manual installation. FetchFlow is an independent application with its own interface.
+
+## Website grabber, synchronization and updates
+
+- Downloads > Website grabber discovers matching file links within the starting website. It visits up to 25 pages and two levels deep, and lets you review URLs before downloading.
+- Set Refresh interval in a direct-file download to check periodically. FetchFlow uses available server validators and replaces the old file only after a successful transfer. Keep the app running for scheduled work.
+- FetchFlow checks GitHub Releases shortly after launch and on demand. A newer release can be downloaded and installed after confirmation. The installer is checked against the release SHA-256 digest and expected size.
+- Optional browser takeover pauses an HTTP(S) browser download, sends it to the paired app, then cancels the browser transfer only after persistence is acknowledged. Failed handoffs resume in the browser. The extension can also send all common downloadable links from the current page.
 
 ## Build from source
 
-Install Python 3.13, FFmpeg (ffmpeg.exe and ffprobe.exe on PATH) and Inno Setup 6. Run:
+Install Python 3.13, FFmpeg Essentials 8.1.2 (ffmpeg.exe and ffprobe.exe on PATH) and Inno Setup 6. Run:
 
     python -m pip install -r requirements.txt
-    python test_engine.py
+    python -m unittest test_engine test_browser_bridge test_queue test_advanced
     python build.py
     iscc setup.iss
 
@@ -52,7 +59,9 @@ MIT for FetchFlow source. See THIRD-PARTY.md for bundled libraries and tools.
 | Queue persistence, category filters, scheduling | Implemented |
 | URL batch import/export, retry on transient failures | Implemented |
 | Chrome/Edge link sending and media detection | Implemented; manual extension setup |
-| Automatic browser download forwarding | Optional; browser transfer continues |
+| Automatic browser download takeover | Optional; paired Chrome/Edge extension |
 | Local watermark editing | Implemented and tested |
-| Native HTTP authentication for arbitrary protected downloads, FTP, automatic browser takeover, site-wide crawler, automatic application/extractor updates, proprietary protocol handling | Future work |
+| Bounded website grabber, periodic direct-file synchronization, release update checks and verified installer download | Implemented |
+| Full cross-browser native integration, FTP, unlimited offline mirroring, arbitrary protected-download authentication, dynamic segment reassignment, advanced multi-queue scheduling and automatic extractor patching | Future work |
+
 

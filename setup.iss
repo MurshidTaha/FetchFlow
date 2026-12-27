@@ -1,7 +1,7 @@
 [Setup]
 AppId={{6D3CF568-8FC5-44E5-B443-08A0A86FDAA8}
 AppName=FetchFlow
-AppVersion=1.1.0
+AppVersion=1.2.0
 AppPublisher=Muhammad Taha
 DefaultDirName={localappdata}\Programs\FetchFlow
 DefaultGroupName=FetchFlow
@@ -10,7 +10,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=release
 OutputBaseFilename=FetchFlow-Setup
-Compression=lzma2/fast
+Compression=lzma2/ultra64
+LZMADictionarySize=131072
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\FetchFlow.exe
@@ -29,4 +31,6 @@ Name: "{autodesktop}\FetchFlow"; Filename: "{app}\FetchFlow.exe"; Tasks: desktop
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Run]
 Filename: "{app}\FetchFlow.exe"; Description: "Launch FetchFlow"; Flags: nowait postinstall skipifsilent
+
+
 

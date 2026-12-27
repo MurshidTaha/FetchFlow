@@ -5,8 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from engine import valid_url
 
 class BrowserBridge:
-    def __init__(self, directory, callback, port=48173):
+    def __init__(self, directory, callback, port=48173, capture=None):
         self.callback=callback
+        self.capture=capture
         self.port=port
         token_path=directory/'browser-token'
         if not token_path.exists():
@@ -19,7 +20,7 @@ class BrowserBridge:
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args): pass
             def do_POST(self):
-                if self.path!='/download' or not secrets.compare_digest(self.headers.get('X-FetchFlow-Token',''),bridge.token):
+                if self.path not in ('/download','/capture') or not secrets.compare_digest(self.headers.get('X-FetchFlow-Token',''),bridge.token):
                     self.send_error(403)
                     return
                 try:
@@ -30,7 +31,11 @@ class BrowserBridge:
                 except (ValueError,KeyError,TypeError):
                     self.send_error(400)
                     return
-                bridge.callback(url)
+                if self.path=='/capture':
+                    if not bridge.capture or not bridge.capture(url):
+                        self.send_error(503)
+                        return
+                else:bridge.callback(url)
                 self.send_response(204)
                 self.end_headers()
         try:self.server=ThreadingHTTPServer(('127.0.0.1',self.port),Handler)
