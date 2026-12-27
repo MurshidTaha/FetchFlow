@@ -9,7 +9,7 @@ import requests
 
 from engine import direct_download, direct_info, valid_url, Paused
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 RELEASE_API = "https://api.github.com/repos/MurshidTaha/FetchFlow/releases/latest"
 DEFAULT_TYPES = ".pdf,.zip,.7z,.docx,.xlsx,.pptx,.jpg,.jpeg,.png,.webp,.mp4,.webm"
 
@@ -25,7 +25,7 @@ class Links(HTMLParser):
 
 def discover(start, extensions, *, max_pages=25, max_depth=2, stop=None):
     """Find matching file links while visiting only pages on the starting origin."""
-    if not valid_url(start):
+    if not valid_url(start) or urlsplit(start).scheme not in ('http','https'):
         raise ValueError("Enter an HTTP(S) website URL.")
     origin = urlsplit(start).netloc.lower()
     extensions = {part.strip().lower().lstrip(".") for part in extensions.split(",") if part.strip()}
@@ -73,7 +73,8 @@ def discover(start, extensions, *, max_pages=25, max_depth=2, stop=None):
 
 def synchronize(job, stop, emit):
     """Refresh a previously downloaded file, preserving the last good copy on failure."""
-    info = direct_info(job["url"])
+    from credentials import http_auth
+    info = direct_info(job["url"],http_auth(job.get('credential')))
     signature = [info["etag"], info["size"]]
     previous = Path(job["output"]) if job.get("output") else None
     if previous and previous.is_file() and info["etag"] and signature == job.get("sync_signature"):

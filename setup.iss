@@ -1,7 +1,7 @@
 [Setup]
 AppId={{6D3CF568-8FC5-44E5-B443-08A0A86FDAA8}
 AppName=FetchFlow
-AppVersion=1.2.0
+AppVersion=1.3.0
 AppPublisher=Muhammad Taha
 DefaultDirName={localappdata}\Programs\FetchFlow
 DefaultGroupName=FetchFlow
@@ -20,6 +20,7 @@ CloseApplications=yes
 [Files]
 Source: "dist\FetchFlow\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "browser-extension\*"; DestDir: "{app}\browser-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "firefox-extension\*"; DestDir: "{app}\firefox-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -31,6 +32,7 @@ Name: "{autodesktop}\FetchFlow"; Filename: "{app}\FetchFlow.exe"; Tasks: desktop
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Run]
 Filename: "{app}\FetchFlow.exe"; Description: "Launch FetchFlow"; Flags: nowait postinstall skipifsilent
+
 
 
 

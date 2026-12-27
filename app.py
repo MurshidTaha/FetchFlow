@@ -8,6 +8,8 @@ from engine import *
 from browser_bridge import BrowserBridge
 from advanced import discover, synchronize, release_info, fetch_update, VERSION, DEFAULT_TYPES
 from PySide6.QtGui import QAction
+from credentials import protect
+from scheduler import DEFAULT,load_queues,save_queues,eligible,minutes
 
 APPDIR=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FetchFlow'
 APPDIR.mkdir(parents=True,exist_ok=True)
@@ -28,7 +30,7 @@ class AddDialog(QDialog):
     def __init__(self,parent,url=''):
         super().__init__(parent); self.setWindowTitle('New download'); self.resize(550,440)
         layout=QVBoxLayout(self); form=QFormLayout()
-        self.url=QLineEdit(url); self.url.setPlaceholderText('https://…'); form.addRow('URL',self.url)
+        self.url=QLineEdit(url); self.url.setPlaceholderText('https://… or ftp://…'); form.addRow('URL',self.url)
         self.mode=QComboBox(); self.mode.addItems(['Auto','Direct file','Media']); form.addRow('Download type',self.mode)
         self.folder=QLineEdit(str(Path.home()/'Downloads')); browse=QPushButton('Browse'); row=QHBoxLayout(); row.addWidget(self.folder); row.addWidget(browse); form.addRow('Save to',row); browse.clicked.connect(self.pick)
         self.format=QComboBox(); self.format.addItems(['MP4 / original','MP3']); form.addRow('Media format',self.format)
@@ -36,6 +38,10 @@ class AddDialog(QDialog):
         self.connections=QSpinBox(); self.connections.setRange(1,12); self.connections.setValue(4); form.addRow('Connections / fragments',self.connections)
         self.limit=QSpinBox(); self.limit.setRange(0,100000); self.limit.setSuffix(' KB/s'); self.limit.setSpecialValueText('Unlimited'); form.addRow('Speed limit',self.limit)
         self.browser=QComboBox(); self.browser.addItems(['None','chrome','edge','firefox']); form.addRow('Authorized browser session',self.browser)
+        self.queue=QComboBox(); self.queue.addItems(getattr(parent,'queues',{'Default':{}})); form.addRow('Download queue',self.queue)
+        self.auth_type=QComboBox(); self.auth_type.addItems(['None','Basic','Digest','FTP / FTPS']); form.addRow('Authentication',self.auth_type)
+        self.username=QLineEdit(); form.addRow('Username',self.username)
+        self.password=QLineEdit(); self.password.setEchoMode(QLineEdit.Password); form.addRow('Password',self.password)
         self.sync=QSpinBox(); self.sync.setRange(0,10080); self.sync.setSuffix(' min'); self.sync.setSpecialValueText('Off'); form.addRow('Refresh interval (direct files)',self.sync)
         self.delay=QSpinBox(); self.delay.setRange(0,1440); self.delay.setSuffix(' min'); self.delay.setSpecialValueText('Now'); form.addRow('Start after',self.delay)
         layout.addLayout(form); note=QLabel('Use public or authorized links. Media sites may require sign-in or change their download support. Watermark-free source availability varies.'); note.setWordWrap(True); note.setStyleSheet('color:#64748b'); layout.addWidget(note)
@@ -44,8 +50,14 @@ class AddDialog(QDialog):
         d=QFileDialog.getExistingDirectory(self,'Download folder',self.folder.text())
         if d:self.folder.setText(d)
     def validate(self):
-        if not valid_url(self.url.text().strip()): QMessageBox.warning(self,'Invalid link','Enter an HTTP or HTTPS URL.'); return
+        if not valid_url(self.url.text().strip()): QMessageBox.warning(self,'Invalid link','Enter an HTTP(S), FTP or FTPS URL.'); return
         if not self.folder.text().strip(): QMessageBox.warning(self,'Folder required','Choose a download folder.'); return
+        scheme=urlparse(self.url.text().strip()).scheme
+        if (scheme in ('ftp','ftps') and self.auth_type.currentText() not in ('None','FTP / FTPS')) or (scheme in ('http','https') and self.auth_type.currentText()=='FTP / FTPS'):
+            QMessageBox.warning(self,'Authentication','Choose an authentication type matching the URL protocol.');return
+        if self.auth_type.currentText()!='None' and not self.username.text(): QMessageBox.warning(self,'Username required','Enter an account username.'); return
+        try:self.encrypted=protect(self.username.text(),self.password.text(),self.auth_type.currentText()) if self.auth_type.currentText()!='None' else None
+        except Exception as e:QMessageBox.warning(self,'Credentials',str(e));return
         self.accept()
     def job(self):
         url=self.url.text().strip(); mode=self.mode.currentText()
@@ -53,7 +65,7 @@ class AddDialog(QDialog):
             host=urlparse(url).hostname.lower()
             media_domains=('tiktok.com','facebook.com','fb.watch','instagram.com','youtube.com','youtu.be','vimeo.com','dailymotion.com','x.com','twitter.com','reddit.com','t.me','telegram.me','twitch.tv')
             mode='Media' if any(host==d or host.endswith('.'+d) for d in media_domains) else 'Direct file'
-        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=self.folder.text(),format='MP3' if self.format.currentText()=='MP3' else 'MP4',quality=self.quality.currentText(),connections=self.connections.value(),limit=self.limit.value(),browser=self.browser.currentText(),start_at=time.time()+self.delay.value()*60,sync_interval=self.sync.value()*60 if mode=='Direct file' else 0,name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname,status='Queued',received=0,total=0,speed=0,output='',error='')
+        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=self.folder.text(),format='MP3' if self.format.currentText()=='MP3' else 'MP4',quality=self.quality.currentText(),connections=self.connections.value(),limit=self.limit.value(),browser=self.browser.currentText(),start_at=time.time()+self.delay.value()*60,sync_interval=self.sync.value()*60 if mode=='Direct file' and urlparse(url).scheme in ('http','https') else 0,queue=self.queue.currentText(),credential=getattr(self,'encrypted',None),name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname,status='Queued',received=0,total=0,speed=0,output='',error='')
 
 class LogoDialog(QDialog):
     def __init__(self,parent):
@@ -96,7 +108,7 @@ class LogoDialog(QDialog):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle('FetchFlow — Download Manager | Muhammad Taha'); self.resize(1280,760)
-        self.jobs=[]; self.running={}; self.paused_queue=False; self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished); self.bridge.advanced.connect(self.advanced_result); self.bridge.capture.connect(self.accept_capture)
+        self.jobs=[]; self.running={}; self.paused_queue=False; self.queues=load_queues(APPDIR/'queues.json'); self.schedule_pauses=set(); self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished); self.bridge.advanced.connect(self.advanced_result); self.bridge.capture.connect(self.accept_capture)
         try:self.jobs=json.loads(STORE.read_text(encoding='utf-8'))
         except Exception:pass
         for j in self.jobs:
@@ -118,10 +130,11 @@ class Window(QMainWindow):
         self.details=QLabel('Select a download to view its details.'); self.details.setWordWrap(True); self.table.itemSelectionChanged.connect(self.show_details); mid.addWidget(self.details)
         self.browser_bridge=BrowserBridge(APPDIR,self.bridge_url,capture=self.capture_url)
         menu=self.menuBar().addMenu('Downloads')
-        for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Check for updates',self.check_update)]:
+        for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Manage queues',self.manage_queues),('Move selected to queue',self.move_queue),('Pause selected queue',self.pause_selected_queue),('Resume selected queue',self.resume_selected_queue),('Check for updates',self.check_update)]:
             action=QAction(label,self); action.triggered.connect(fn); menu.addAction(action)
-        self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.2 • Developed by Muhammad Taha'))
+        self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.3 • Developed by Muhammad Taha'))
         self.incoming=[]; self.incoming_lock=threading.Lock()
+        self.setAcceptDrops(True)
         self.browser_bridge.start()
         self.update_pending=False; QTimer.singleShot(5000,self.check_update_silent)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(700); self.last_clip=QApplication.clipboard().text(); self.render(); self.save()
@@ -151,6 +164,50 @@ class Window(QMainWindow):
         if not request['done'].wait(8):
             with request['lock']:request['cancelled']=True
         return request['accepted']
+    def dragEnterEvent(self,event):
+        if event.mimeData().hasUrls():event.acceptProposedAction()
+    def dropEvent(self,event):
+        urls=[url.toString() for url in event.mimeData().urls() if valid_url(url.toString())]
+        if urls:self.add_urls(urls)
+        event.acceptProposedAction()
+    def manage_queues(self):
+        name,ok=QInputDialog.getText(self,'Manage queues','Queue name (existing or new)')
+        if not ok or not name.strip():return
+        name=name.strip()
+        dialog=QDialog(self); dialog.setWindowTitle('Queue settings'); form=QFormLayout(dialog)
+        config=self.queues.get(name,DEFAULT)
+        enabled=QCheckBox(); enabled.setChecked(config['enabled']); form.addRow('Enabled',enabled)
+        start=QLineEdit(config['start']); end=QLineEdit(config['end']); form.addRow('Start (HH:MM)',start); form.addRow('Stop (HH:MM)',end)
+        days=[]
+        row=QHBoxLayout()
+        for index,label in enumerate(('Mon','Tue','Wed','Thu','Fri','Sat','Sun')):
+            box=QCheckBox(label); box.setChecked(index in config['days']); row.addWidget(box); days.append(box)
+        form.addRow('Days',row)
+        parallel=QSpinBox(); parallel.setRange(1,8); parallel.setValue(config['parallel']); form.addRow('Simultaneous',parallel)
+        limit=QSpinBox(); limit.setRange(0,100000); limit.setValue(config['limit']); limit.setSuffix(' KB/s per job'); form.addRow('Speed cap',limit)
+        priority=QSpinBox(); priority.setRange(-10,10); priority.setValue(config['priority']); form.addRow('Priority',priority)
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject); form.addRow(buttons)
+        if not dialog.exec():return
+        try:minutes(start.text()); minutes(end.text())
+        except ValueError:QMessageBox.warning(self,'Schedule','Use valid HH:MM times.');return
+        self.queues[name]=dict(enabled=enabled.isChecked(),start=start.text(),end=end.text(),days=[i for i,b in enumerate(days) if b.isChecked()],parallel=parallel.value(),limit=limit.value(),priority=priority.value())
+        save_queues(APPDIR/'queues.json',self.queues)
+    def move_queue(self):
+        job=self.selected()
+        if not job or job['id'] in self.running:return
+        queue,ok=QInputDialog.getItem(self,'Move download','Queue',list(self.queues),editable=False)
+        if ok:job['queue']=queue;self.save();self.render()
+    def set_queue_enabled(self,enabled):
+        queue,ok=QInputDialog.getItem(self,'Queue control','Queue',list(self.queues),editable=False)
+        if not ok:return
+        self.queues[queue]['enabled']=enabled
+        save_queues(APPDIR/'queues.json',self.queues)
+        if enabled:
+            for job in self.jobs:
+                if job.get('queue','Default')==queue and job['status']=='Paused':job.update(status='Queued',start_at=0)
+        self.save();self.render()
+    def pause_selected_queue(self):self.set_queue_enabled(False)
+    def resume_selected_queue(self):self.set_queue_enabled(True)
     def make_job(self,url):
         host=urlparse(url).hostname.lower()
         media=('tiktok.com','facebook.com','fb.watch','instagram.com','youtube.com','youtu.be','vimeo.com','dailymotion.com','x.com','twitter.com','reddit.com','t.me','telegram.me','twitch.tv')
@@ -202,7 +259,7 @@ class Window(QMainWindow):
             self.update_pending=False
             if kind!='silent-error':QMessageBox.warning(self,'FetchFlow',str(value))
     def browser_settings(self):
-        QMessageBox.information(self,'Browser integration',f'Load the included browser-extension folder in Chrome or Edge developer mode. Open its options and enter this pairing code:\n\n{self.browser_bridge.token}\n\nKeep FetchFlow running.')
+        QMessageBox.information(self,'Browser integration',f'Load the included browser-extension folder in Chrome or Edge developer mode. For Firefox, load the included firefox-extension/manifest.json from about:debugging (temporary installation). Open extension options and enter this pairing code:\n\n{self.browser_bridge.token}\n\nKeep FetchFlow running.')
     def batch(self):
         text,ok=QInputDialog.getMultiLineText(self,'Import URLs','Paste one HTTP(S) URL per line')
         if not ok:return
@@ -216,14 +273,15 @@ class Window(QMainWindow):
             for url in urls:
                 job=dict(base,url=url,id=uuid.uuid4().hex,name=urlparse(url).path.split('/')[-1] or urlparse(url).hostname)
                 if dialog.mode.currentText()=='Auto':job['mode']=self.make_job(url)['mode']
-                if job['mode']!='Direct file':job['sync_interval']=0
+                if job['mode']!='Direct file' or urlparse(url).scheme not in ('http','https'):job['sync_interval']=0
+                if urlparse(url).netloc!=urlparse(base['url']).netloc or urlparse(url).scheme!=urlparse(base['url']).scheme:job['credential']=None
                 self.jobs.insert(0,job)
             self.save();self.render()
     def export_urls(self):
         path,_=QFileDialog.getSaveFileName(self,'Export URL list','FetchFlow-urls.txt','Text (*.txt)')
         if path:Path(path).write_text('\n'.join(j['url'] for j in self.jobs),encoding='utf-8')
     def pause_all(self):
-        self.paused_queue=True
+        self.paused_queue=True; self.schedule_pauses.clear()
         for stop in self.running.values():stop.set()
         for j in self.jobs:
             if j['status']=='Queued':j['status']='Paused'
@@ -252,7 +310,7 @@ class Window(QMainWindow):
             if self.search.text().lower() not in (j['name']+' '+j['url']).lower():continue
             row=self.table.rowCount(); self.table.insertRow(row); self.table.setRowHeight(row,48)
             total=j.get('total',0); received=j.get('received',0); speed=j.get('speed',0); eta=(total-received)/speed if total and speed else 0
-            fields=[j['name'],j['status'],human(total) if total else 'Unknown','',human(speed)+'/s' if speed else '—',f'{int(eta)//60}m {int(eta)%60}s' if eta>0 else '—',j['mode']]
+            fields=[j['name'],j['status'],human(total) if total else 'Unknown','',human(speed)+'/s' if speed else '—',f'{int(eta)//60}m {int(eta)%60}s' if eta>0 else '—',j['mode']+' • '+j.get('queue','Default')]
             for col,value in enumerate(fields):
                 item=QTableWidgetItem(value)
                 if col==0:item.setData(Qt.UserRole,j['id']); item.setToolTip(j['url'])
@@ -274,13 +332,22 @@ class Window(QMainWindow):
                 if valid_url(value):self.add(value)
         if self.paused_queue:return
         for j in self.jobs:
+            config=self.queues.get(j.get('queue','Default'),DEFAULT)
+            if j['id'] in self.running and not eligible(config):
+                self.schedule_pauses.add(j['id']); self.running[j['id']].set()
+        for j in self.jobs:
             if j['status']=='Completed' and j.get('sync_interval',0) and time.time()>=j.get('next_sync',float('inf')):j.update(status='Queued',start_at=0)
-        for j in reversed(self.jobs):
+        for j in sorted(reversed(self.jobs),key=lambda item:self.queues.get(item.get('queue','Default'),DEFAULT)['priority'],reverse=True):
             if len(self.running)>=self.max_active.value():break
-            if j['status']=='Queued' and time.time()>=j.get('start_at',0):self.start(j)
+            queue=j.get('queue','Default')
+            config=self.queues.get(queue,DEFAULT)
+            active=sum(item['id'] in self.running and item.get('queue','Default')==queue for item in self.jobs)
+            if j['status']=='Queued' and time.time()>=j.get('start_at',0) and eligible(config) and active<config['parallel']:self.start(j)
     def start(self,j):
         stop=threading.Event(); self.running[j['id']]=stop;j.update(status='Starting',error='',speed=0); self.render()
         copy=dict(j)
+        cap=self.queues.get(j.get('queue','Default'),DEFAULT)['limit']
+        if cap:copy['limit']=min(copy.get('limit') or cap,cap)
         def worker():
             try:
                 result=(media_download if copy['mode']=='Media' else synchronize if copy.get('sync_interval') else direct_download)(copy,stop,lambda data:self.bridge.progress.emit(copy['id'],data))
@@ -292,9 +359,10 @@ class Window(QMainWindow):
         j=next((j for j in self.jobs if j['id']==id),None)
         if j:j.update(data);self.render()
     def finished(self,id,output,error):
-        self.running.pop(id,None);j=next((j for j in self.jobs if j['id']==id),None)
+        self.running.pop(id,None); scheduled=id in self.schedule_pauses; self.schedule_pauses.discard(id);j=next((j for j in self.jobs if j['id']==id),None)
         if j:
             j.update(status='Completed' if output else ('Paused' if error=='Paused' else 'Failed'),output=output or (j.get('output','') if j.get('sync_interval') else ''),error='' if error=='Paused' else error,speed=0)
+            if scheduled and error=='Paused' and not self.paused_queue:j.update(status='Queued',start_at=0)
             if error and error!='Paused' and j.get('attempts',0)<2 and any(word in error.lower() for word in ('timeout','connection','temporarily','incomplete transfer')):
                 j.update(status='Queued',attempts=j.get('attempts',0)+1,start_at=time.time()+15)
             if output and j.get('sync_interval'):j['next_sync']=time.time()+j['sync_interval']

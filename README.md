@@ -10,7 +10,7 @@ Download **FetchFlow-Setup.exe** from the GitHub Releases page, run the installe
 
 ## Features
 
-- Parallel HTTP(S) transfers, pause and resume when the server supports stable byte ranges, per-download speed limits and concurrent jobs.
+- Parallel HTTP(S), FTP and explicit FTPS transfers, pause and resume when the server supports stable byte ranges, per-download speed limits and concurrent jobs.
 - Persistent queue, scheduled start, bulk URL import/export, categories, pause all, resume queue and transient-failure retries.
 - Media quality selection, MP3 extraction, optional authorized browser sessions and local logo masking/interpolation.
 - Browser integration for Chromium browsers through an optional extension with a local pairing code. The toolbar sends a detected media or page URL; context menus send links. Automatic browser takeover is opt-in: FetchFlow saves the job before the extension cancels the browser transfer. If handoff fails, the browser transfer resumes.
@@ -26,7 +26,17 @@ Download **FetchFlow-Setup.exe** from the GitHub Releases page, run the installe
 
 ## Compatibility
 
-Direct downloads depend on server support. Media extractors can change with site updates; sign-in and private posts may be unsupported. DRM is not supported. Watermark-free sources vary, and interpolation can leave artifacts. Telegram public posts are not universally supported. Browser takeover handles HTTP(S) downloads when the paired app is running. Browser-authenticated downloads may require a fresh authorized link. The Chrome/Edge extension is unpacked and requires manual installation. FetchFlow is an independent application with its own interface.
+Direct downloads depend on server support. Media extractors can change with site updates; sign-in and private posts may be unsupported. DRM is not supported. Watermark-free sources vary, and interpolation can leave artifacts. Telegram public posts are not universally supported. Browser takeover handles HTTP(S) downloads when the paired app is running. Browser-authenticated downloads may require a fresh authorized link. The Chrome/Edge/other Chromium browsers extension is unpacked and requires manual installation. FetchFlow is an independent application with its own interface.
+
+## Browser extensions
+
+The Releases page includes separate Chromium and Firefox ZIPs. Extract the ZIP before loading it. Chromium browsers (Chrome, Edge, Brave, Opera and Vivaldi) use the Chromium package through their extensions page and developer mode. Firefox uses the Firefox package through about:debugging > This Firefox > Load Temporary Add-on (select manifest.json). Temporary Firefox installation ends when the browser restarts. Pair the extension with FetchFlow from Downloads > Browser integration. Supported HTML video elements display a FetchFlow button. Browser support varies for protected sessions and streaming protocols.
+
+## Protocols and independent queues
+
+- Direct transfers support HTTP, HTTPS, FTP and explicit FTPS. Enter the username and password in the New download form for Basic, Digest or FTP authentication. Windows DPAPI protects saved credentials for the current Windows user. Prefer FTPS or HTTPS for credentials.
+- Download queues have independent names, priorities, concurrent-job limits, per-job speed caps, weekday filters and start/stop windows. Overnight windows use the weekday on which they start. Use Downloads > Manage queues and Move selected to queue. The app must remain running for schedules.
+- Drop HTTP(S) or FTP(S) links onto the window to open bulk import.
 
 ## Website grabber, synchronization and updates
 
@@ -40,7 +50,10 @@ Direct downloads depend on server support. Media extractors can change with site
 Install Python 3.13, FFmpeg Essentials 8.1.2 (ffmpeg.exe and ffprobe.exe on PATH) and Inno Setup 6. Run:
 
     python -m pip install -r requirements.txt
-    python -m unittest test_engine test_browser_bridge test_queue test_advanced
+    python -m unittest test_engine test_browser_bridge test_queue test_advanced test_capture
+    python -m pip install pyftpdlib pyOpenSSL
+    python -m unittest test_protocols
+    node test_browser_extension.js
     python build.py
     iscc setup.iss
 
@@ -58,10 +71,12 @@ MIT for FetchFlow source. See THIRD-PARTY.md for bundled libraries and tools.
 | Pause/resume, queue controls, per-job throttling | Implemented |
 | Queue persistence, category filters, scheduling | Implemented |
 | URL batch import/export, retry on transient failures | Implemented |
-| Chrome/Edge link sending and media detection | Implemented; manual extension setup |
-| Automatic browser download takeover | Optional; paired Chrome/Edge extension |
+| Chrome/Edge/other Chromium browsers link sending and media detection | Implemented; manual extension setup |
+| Automatic browser download takeover | Optional; paired Chrome/Edge/other Chromium browsers extension |
 | Local watermark editing | Implemented and tested |
 | Bounded website grabber, periodic direct-file synchronization, release update checks and verified installer download | Implemented |
-| Full cross-browser native integration, FTP, unlimited offline mirroring, arbitrary protected-download authentication, dynamic segment reassignment, advanced multi-queue scheduling and automatic extractor patching | Future work |
+| FTP/FTPS, HTTP Basic/Digest, multiple scheduled queues, dynamic range work allocation, drag-and-drop | Implemented |
+| Firefox package and additional Chromium browsers | Available; Firefox runtime testing pending |
+| Full native browser integration, unlimited offline mirroring, arbitrary protected-download authentication, automatic extractor patching, advanced antivirus integration and exact proprietary acceleration equivalence | Future work |
 
 

@@ -11,3 +11,6 @@ release/
 ui-preview.png
 tools-cache/
 upgrade-v12.py
+
+upgrade-*.py
+browser-live-test.py

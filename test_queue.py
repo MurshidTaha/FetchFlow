@@ -1,6 +1,8 @@
 import os
 import tempfile
 import time
+import threading
+from scheduler import DEFAULT
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -51,6 +53,26 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.window.table.rowCount(),0)
         self.window.save()
         self.assertIn("file.pdf",app.STORE.read_text())
+    def test_independent_queue_priority_and_limit(self):
+        self.window.queues["High"]=dict(DEFAULT,priority=5,parallel=1)
+        self.window.queues["Low"]=dict(DEFAULT,priority=-2)
+        high=self.add_job(id="high",queue="High",start_at=0)
+        low=self.add_job(id="low",queue="Low",start_at=0)
+        with patch.object(self.window,"start") as start:
+            self.window.tick()
+            self.assertEqual([call.args[0]["id"] for call in start.call_args_list],["high","low"])
+        self.window.running["high"]=threading.Event()
+        high["status"]="Downloading"
+        self.add_job(id="high-next",queue="High",start_at=0)
+        with patch.object(self.window,"start") as start:
+            self.window.tick()
+            start.assert_called_once_with(low)
+        self.window.queues["High"]["enabled"]=False
+        with patch.object(self.window,"start"):
+            self.window.tick()
+        self.assertTrue(self.window.running["high"].is_set())
+        self.window.finished("high","","Paused")
+        self.assertEqual(high["status"],"Queued")
     def test_transient_retry(self):
         job=self.add_job(status="Starting")
         self.window.finished("test","","Connection reset")

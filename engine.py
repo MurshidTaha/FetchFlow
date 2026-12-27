@@ -4,12 +4,15 @@ import json, os, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlparse, unquote
 import requests
+from credentials import http_auth
 
 class Paused(Exception): pass
 
 def valid_url(url):
-    p = urlparse(url)
-    return p.scheme in ('http','https') and bool(p.hostname) and not p.username and not p.password
+    try:
+        p = urlparse(url)
+        return p.scheme in ('http','https','ftp','ftps') and bool(p.hostname) and not p.username and not p.password and not any(c in url for c in '\r\n\x00')
+    except ValueError:return False
 
 def safe_name(value):
     value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', value).strip(' .')
@@ -29,8 +32,8 @@ def tool(name):
     bundled=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'bin'/f'{name}.exe'
     return str(bundled) if bundled.exists() else shutil.which(name)
 
-def direct_info(url):
-    with requests.get(url,headers={'Range':'bytes=0-0','Accept-Encoding':'identity'},stream=True,timeout=(10,25)) as r:
+def direct_info(url, auth=None):
+    with requests.get(url,headers={'Range':'bytes=0-0','Accept-Encoding':'identity'},stream=True,timeout=(10,25),auth=auth) as r:
         r.raise_for_status()
         cd=r.headers.get('Content-Disposition','')
         m=re.search(r"filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)",cd,re.I)
@@ -39,12 +42,17 @@ def direct_info(url):
         return {'name':safe_name(name or 'download'),'size':total,'ranges':r.status_code==206 and total>0,'etag':r.headers.get('ETag') or r.headers.get('Last-Modified'), 'mime':r.headers.get('Content-Type','')}
 
 def direct_download(job, stop, emit):
-    info=direct_info(job['url'])
+    if urlparse(job['url']).scheme in ('ftp','ftps'):
+        from ftp_transport import download
+        return download(job,stop,emit)
+    auth=http_auth(job.get('credential'))
+    info=direct_info(job['url'], auth)
     if 'text/html' in info['mime'].lower(): raise RuntimeError('This link returns a webpage. Select Media instead, or supply a direct file URL.')
     folder=Path(job['folder']); folder.mkdir(parents=True,exist_ok=True)
     work=folder/('.fetchflow-'+job['id']); work.mkdir(exist_ok=True)
     state=work/'state.json'
-    count=min(job.get('connections',4),max(1,info['size']//(512*1024))) if info['ranges'] else 1
+    connections=max(1,min(12,int(job.get('connections',4))))
+    count=min(128,max(connections, (info['size']+2*1024*1024-1)//(2*1024*1024)),max(1,info['size']//(512*1024))) if info['ranges'] else 1
     signature={'size':info['size'],'etag':info['etag'],'count':count,'url':job['url']}
     if state.exists() and json.loads(state.read_text())!=signature:
         for p in work.glob('part-*'): p.unlink()
@@ -66,7 +74,7 @@ def direct_download(job, stop, emit):
         if info['ranges']:
             headers['Range']=f'bytes={start+offset}-{end}'
             if info['etag']: headers['If-Range']=info['etag']
-        with requests.get(job['url'],headers=headers,stream=True,timeout=(10,30)) as r:
+        with requests.get(job['url'],headers=headers,stream=True,timeout=(10,30),auth=auth) as r:
             r.raise_for_status()
             if info['ranges'] and (r.status_code!=206 or not r.headers.get('Content-Range','').startswith(f'bytes {start+offset}-{end}/')):
                 raise RuntimeError('Server changed the file or refused byte ranges. Retry to start a fresh download.')
@@ -84,7 +92,7 @@ def direct_download(job, stop, emit):
                         delay=(transferred[0]-initial)/rate_limit-(now-started) if rate_limit else 0
                     if delay>0 and stop.wait(delay): raise Paused()
         if end is not None and part.stat().st_size!=end-start+1: raise RuntimeError('Incomplete transfer; resume to retry.')
-    with cf.ThreadPoolExecutor(max_workers=count) as pool:
+    with cf.ThreadPoolExecutor(max_workers=min(connections,count)) as pool:
         tasks=[pool.submit(segment,i,*b) for i,b in enumerate(bounds)]
         for task in cf.as_completed(tasks):
             try: task.result()
@@ -99,7 +107,10 @@ def direct_download(job, stop, emit):
         for i in range(count):
             with (work/f'part-{i}').open('rb') as part: shutil.copyfileobj(part,out)
     if total and tmp.stat().st_size!=total: raise RuntimeError('Final size mismatch.')
-    os.replace(tmp,output); shutil.rmtree(work)
+    while True:
+        try:os.rename(tmp,output);break
+        except FileExistsError:output=available_path(folder,info['name'])
+    shutil.rmtree(work)
     return str(output)
 
 def media_download(job,stop,emit):
@@ -128,7 +139,11 @@ def media_download(job,stop,emit):
     files=[p for p in work.iterdir() if p.is_file() and p.suffix.lower() in ('.mp4','.mkv','.webm','.mp3','.m4a','.mov','.ogg','.wav')]
     if not files: raise RuntimeError('No finished media file was produced.')
     source=max(files,key=lambda p:p.stat().st_size)
-    target=available_path(folder,source.name); os.replace(source,target); shutil.rmtree(work)
+    target=available_path(folder,source.name)
+    while True:
+        try:os.rename(source,target);break
+        except FileExistsError:target=available_path(folder,source.name)
+    shutil.rmtree(work)
     return str(target)
 
 def process_video(path, output, x,y,w,h, mode, stop=None):
