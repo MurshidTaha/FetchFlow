@@ -42,3 +42,17 @@ The resulting Windows installer is written to the configured output directory. S
 ## License
 
 MIT for FetchFlow source. See THIRD-PARTY.md for bundled libraries and tools.
+
+## Capability matrix
+
+| Capability | Status |
+| --- | --- |
+| HTTP(S) file transfers, segmented acceleration | Implemented and tested |
+| Pause/resume, queue controls, per-job throttling | Implemented |
+| Queue persistence, category filters, scheduling | Implemented |
+| URL batch import/export, retry on transient failures | Implemented |
+| Chrome/Edge link sending and media detection | Implemented; manual extension setup |
+| Automatic browser download forwarding | Optional; browser transfer continues |
+| Local watermark editing | Implemented and tested |
+| Native HTTP authentication for arbitrary protected downloads, FTP, automatic browser takeover, site-wide crawler, automatic application/extractor updates, proprietary protocol handling | Future work |
+
