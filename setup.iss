@@ -22,6 +22,7 @@ CloseApplications=yes
 Source: "dist\FetchFlow\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "browser-extension\*"; DestDir: "{app}\browser-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "firefox-extension\*"; DestDir: "{app}\firefox-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "FetchFlowHost.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -39,3 +40,23 @@ Filename: "{app}\FetchFlow.exe"; Description: "Launch FetchFlow"; Flags: nowait 
 
 
 
+
+[Registry]
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\me.tahagillani.fetchflow"; ValueType: string; ValueName: ""; ValueData: "{app}\native-chromium.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\me.tahagillani.fetchflow"; ValueType: string; ValueName: ""; ValueData: "{app}\native-chromium.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\me.tahagillani.fetchflow"; ValueType: string; ValueName: ""; ValueData: "{app}\native-firefox.json"; Flags: uninsdeletekey
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var HostPath: String;
+begin
+  if CurStep = ssPostInstall then begin
+    HostPath := ExpandConstant('{app}\FetchFlowHost.exe');
+    StringChangeEx(HostPath, '\', '\\', True);
+    SaveStringToFile(ExpandConstant('{app}\native-chromium.json'), '{"name":"me.tahagillani.fetchflow","description":"FetchFlow by Muhammad Taha","path":"' + HostPath + '","type":"stdio","allowed_origins":["chrome-extension://miemajhdgpdpgkleppeppokcnepeffnd/"]}', False);
+    SaveStringToFile(ExpandConstant('{app}\native-firefox.json'), '{"name":"me.tahagillani.fetchflow","description":"FetchFlow by Muhammad Taha","path":"' + HostPath + '","type":"stdio","allowed_extensions":["fetchflow@tahagillani.me"]}', False);
+  end;
+end;
+[UninstallDelete]
+Type: files; Name: "{app}\native-chromium.json"
+Type: files; Name: "{app}\native-firefox.json"

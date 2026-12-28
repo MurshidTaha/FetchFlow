@@ -1,6 +1,9 @@
 const api = globalThis.browser || chrome;
 async function send(url, capture = false) {
   if (!/^https?:\/\//i.test(url || "")) throw new Error("Unsupported URL");
+  if (api.runtime.sendNativeMessage) {
+    try { const result=await api.runtime.sendNativeMessage("me.tahagillani.fetchflow",{url,capture}); if(result?.ok)return; throw new Error(result?.error || "Native handoff failed"); } catch(error){console.warn(error);}
+  }
   const { token } = await api.storage.local.get("token");
   if (!token) throw new Error("Pair FetchFlow in extension options");
   const response = await fetch("http://127.0.0.1:48173/" + (capture ? "capture" : "download"), {

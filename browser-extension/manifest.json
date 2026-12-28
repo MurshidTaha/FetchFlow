@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "FetchFlow Browser Integration",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Send downloads and media links to FetchFlow by Muhammad Taha.",
   "permissions": [
     "contextMenus",
     "downloads",
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "http://127.0.0.1:48173/*"
@@ -31,5 +32,6 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqiL8E23sWaxvxtZk3S3+jrRvacX7GIvq0NgMhTjZnGR444QmOrR/M59eYTCRb4BUrH06162grALcP/RAfY9gdLByHUSs2MHfzL2CK3YVyydQtlbAkTO4fuD64Feg3Z3C2Fm2LgjN947icG+LA+hgRsy8h9glGLoAjn0J4YB/VxitI/vm9vWS4VvGz3AyxLo9rN2MinoP21LX0/I3/KPxa1vQZfwYlzYxMwHgCbc4ozFUGwRiq8op6oZU27EAZhmbe60mT/0oj4NikpykRoWkXT03ROTrcxI+LBZnMNF9OFuttUvUKGHbx10S/RyUEjkTwVgQ1F2+J3GI3pxYM+873wIDAQAB"
 }
