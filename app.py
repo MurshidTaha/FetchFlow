@@ -44,10 +44,10 @@ class AddDialog(QDialog):
         layout=QVBoxLayout(self); form=QFormLayout()
         self.url=QLineEdit(url); self.url.setPlaceholderText('https://… or ftp://…'); form.addRow('URL',self.url)
         self.mode=QComboBox(); self.mode.addItems(['Auto','Direct file','Media']); form.addRow('Download type',self.mode)
-        self.folder=QLineEdit(str(Path.home()/'Downloads')); browse=QPushButton('Browse'); row=QHBoxLayout(); row.addWidget(self.folder); row.addWidget(browse); form.addRow('Save to',row); browse.clicked.connect(self.pick)
+        self.folder=QLineEdit(getattr(parent,'settings',{}).get('folder',str(Path.home()/'Downloads'))); browse=QPushButton('Browse'); row=QHBoxLayout(); row.addWidget(self.folder); row.addWidget(browse); form.addRow('Save to',row); browse.clicked.connect(self.pick)
         self.format=QComboBox(); self.format.addItems(['MP4 / original','MP3']); form.addRow('Media format',self.format)
         self.quality=QComboBox(); self.quality.addItems(['Best','2160','1080','720','480','360']); form.addRow('Maximum resolution',self.quality)
-        self.connections=QSpinBox(); self.connections.setRange(1,12); self.connections.setValue(4); form.addRow('Connections / fragments',self.connections)
+        self.connections=QSpinBox(); self.connections.setRange(1,12); self.connections.setValue(getattr(parent,'settings',{}).get('connections',4)); form.addRow('Connections / fragments',self.connections)
         self.limit=QSpinBox(); self.limit.setRange(0,100000); self.limit.setSuffix(' KB/s'); self.limit.setSpecialValueText('Unlimited'); form.addRow('Speed limit',self.limit)
         self.browser=QComboBox(); self.browser.addItems(['None','chrome','edge','firefox']); form.addRow('Authorized browser session',self.browser)
         self.queue=QComboBox(); self.queue.addItems(getattr(parent,'queues',{'Default':{}})); form.addRow('Download queue',self.queue)
@@ -120,6 +120,9 @@ class LogoDialog(QDialog):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle('FetchFlow — Download Manager | Muhammad Taha'); self.resize(1280,760); self.setWindowIcon(QIcon(str(ASSETS/'fetchflow.ico')))
+        self.settings={'folder':str(Path.home()/'Downloads'),'quick_add':False,'connections':4,'parallel':3};
+        try:self.settings.update(json.loads((APPDIR/'settings.json').read_text(encoding='utf-8')))
+        except (OSError,ValueError):pass
         self.jobs=[]; self.running={}; self.paused_queue=False; self.queues=load_queues(APPDIR/'queues.json'); self.schedule_pauses=set(); self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished); self.bridge.advanced.connect(self.advanced_result); self.bridge.capture.connect(self.accept_capture)
         try:self.jobs=json.loads(STORE.read_text(encoding='utf-8'))
         except Exception:pass
@@ -133,21 +136,24 @@ class Window(QMainWindow):
         self.nav=QListWidget(); self.nav.setObjectName('nav'); self.nav.addItems(['All downloads','Active','Queued','Paused','Completed','Failed','Media','Documents','Archives','Programs','Audio']); self.nav.setCurrentRow(0); self.nav.currentTextChanged.connect(self.change_filter); side.addWidget(self.nav,1)
         edit=QPushButton('Video logo editor'); edit.clicked.connect(lambda:LogoDialog(self).exec()); side.addWidget(edit); self.clip=QCheckBox('Monitor clipboard'); side.addWidget(self.clip); side.addWidget(QLabel('Developed by Muhammad Taha')); body.addWidget(sidebar)
         main=QWidget(); mid=QVBoxLayout(main); mid.setContentsMargins(24,22,24,18); body.addWidget(main,1)
-        heading=QHBoxLayout(); self.title=QLabel('All downloads'); self.title.setObjectName('heading'); heading.addWidget(self.title); heading.addStretch(); heading.addWidget(QLabel('Simultaneous downloads')); self.max_active=QSpinBox(); self.max_active.setRange(1,8); self.max_active.setValue(3); heading.addWidget(self.max_active); mid.addLayout(heading)
+        heading=QHBoxLayout(); self.title=QLabel('All downloads'); self.title.setObjectName('heading'); heading.addWidget(self.title); heading.addStretch(); heading.addWidget(QLabel('Simultaneous downloads')); self.max_active=QSpinBox(); self.max_active.setRange(1,8); self.max_active.setValue(self.settings['parallel']); heading.addWidget(self.max_active); mid.addLayout(heading)
         actions=QHBoxLayout()
         for label,fn in [('Pause',self.pause),('Resume / retry',self.resume),('Remove',self.remove),('Open file',self.open_file),('Open folder',self.open_folder)]:
             b=QPushButton(label); b.clicked.connect(fn); actions.addWidget(b)
         actions.addStretch(); self.search=QLineEdit(); self.search.setPlaceholderText('Search downloads'); self.search.textChanged.connect(self.render); actions.addWidget(self.search); mid.addLayout(actions)
-        self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['File / URL','Status','Size','Progress','Speed','ETA','Type']); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().hide(); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch); self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.Stretch); self.table.setColumnWidth(1,110); self.table.setColumnWidth(2,85); self.table.setColumnWidth(4,90); self.table.setColumnWidth(5,70); self.table.setColumnWidth(6,85); self.table.itemDoubleClicked.connect(lambda _:self.open_file()); mid.addWidget(self.table,1)
+        self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['File / URL','Status','Size','Progress','Speed','ETA','Type']); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setSelectionMode(QAbstractItemView.ExtendedSelection); self.table.setContextMenuPolicy(Qt.CustomContextMenu); self.table.customContextMenuRequested.connect(self.context_menu); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().hide(); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch); self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.Stretch); self.table.setColumnWidth(1,110); self.table.setColumnWidth(2,85); self.table.setColumnWidth(4,90); self.table.setColumnWidth(5,70); self.table.setColumnWidth(6,85); self.table.itemDoubleClicked.connect(lambda _:self.open_file()); mid.addWidget(self.table,1)
         self.details=QPlainTextEdit('Select a download to view its details.'); self.details.setReadOnly(True); self.details.setFixedHeight(100); self.details.setLineWrapMode(QPlainTextEdit.WidgetWidth); self.table.itemSelectionChanged.connect(self.show_details); mid.addWidget(self.details)
         self.browser_bridge=BrowserBridge(APPDIR,self.bridge_url,capture=self.capture_url)
         menu=self.menuBar().addMenu('Downloads')
-        for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Manage queues',self.manage_queues),('Move selected to queue',self.move_queue),('Pause selected queue',self.pause_selected_queue),('Resume selected queue',self.resume_selected_queue),('Check for updates',self.check_update)]:
+        for label,fn in [('Settings',self.open_settings),('Select all',self.table.selectAll),('Delete selected files',self.remove),('Delete all files',self.remove_all),('Download all / retry',self.resume_all),('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Manage queues',self.manage_queues),('Move selected to queue',self.move_queue),('Pause selected queue',self.pause_selected_queue),('Resume selected queue',self.resume_selected_queue),('Check for updates',self.check_update)]:
             action=QAction(label,self); action.triggered.connect(fn); menu.addAction(action)
         self.menuBar().addMenu('Help').addAction('About FetchFlow',self.about)
         self.incoming=[]; self.incoming_lock=threading.Lock()
         self.setAcceptDrops(True)
         self.paste_shortcut=QShortcut(QKeySequence('Ctrl+V'),self); self.paste_shortcut.activated.connect(self.paste_urls)
+        self.delete_shortcut = QShortcut(QKeySequence(Qt.Key_Delete), self.table)
+        self.delete_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        self.delete_shortcut.activated.connect(self.remove)
         self.browser_bridge.start()
         self.update_pending=False; QTimer.singleShot(5000,self.check_update_silent)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(700); self.last_clip=QApplication.clipboard().text(); self.render(); self.save()
@@ -171,6 +177,8 @@ class Window(QMainWindow):
         else:QMessageBox.information(self,'Paste link','Copy a valid download URL first.')
     def add(self,url=''):
         if not isinstance(url,str):url=''
+        if url and valid_url(url) and self.settings['quick_add']:
+            self.jobs.insert(0,self.make_job(url));self.save();self.render();return
         dialog=AddDialog(self,url)
         if dialog.exec():self.jobs.insert(0,dialog.job()); self.save(); self.render()
     def bridge_url(self,url):
@@ -241,7 +249,7 @@ class Window(QMainWindow):
         host=urlparse(url).hostname.lower()
         media=('tiktok.com','facebook.com','fb.watch','instagram.com','youtube.com','youtu.be','vimeo.com','dailymotion.com','x.com','twitter.com','reddit.com','t.me','telegram.me','twitch.tv')
         mode='Media' if any(host==d or host.endswith('.'+d) for d in media) else 'Direct file'
-        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=str(Path.home()/'Downloads'),format='MP4',quality='Best',connections=4,limit=0,browser='None',start_at=0,name=urlparse(url).path.split('/')[-1] or host,status='Queued',received=0,total=0,speed=0,output='',error='')
+        return dict(id=uuid.uuid4().hex,url=url,mode=mode,folder=self.settings['folder'],format='MP4',quality='Best',connections=self.settings['connections'],limit=0,browser='None',start_at=0,name=urlparse(url).path.split('/')[-1] or host,status='Queued',received=0,total=0,speed=0,output='',error='')
     def grab_site(self):
         url,ok=QInputDialog.getText(self,'Website grabber','Website URL')
         if not ok or not valid_url(url):return
@@ -324,16 +332,16 @@ class Window(QMainWindow):
     def resume_all(self):
         self.paused_queue=False
         for j in self.jobs:
-            if j['status']=='Paused':j.update(status='Queued',start_at=0)
+            if j['status'] in ('Paused','Failed'):j.update(status='Queued',start_at=0,error='',attempts=0)
         self.save();self.render()
     def change_filter(self,name):self.filter=name;self.title.setText(name);self.render()
     def selected(self):
         row=self.table.currentRow()
         if row<0:return None
         item=self.table.item(row,0)
-        return next((j for j in self.jobs if j['id']==item.data(Qt.UserRole)),None)
+        return next((j for j in self.jobs if item and j['id']==item.data(Qt.UserRole)),None)
     def render(self):
-        selected=self.selected() if hasattr(self,'table') else None; sid=selected['id'] if selected else None
+        selected_ids={j['id'] for j in self.selected_jobs()} if hasattr(self,'table') else set()
         self.table.setRowCount(0)
         for j in self.jobs:
             if self.filter=='Active' and j['status'] not in ('Starting','Downloading','Processing'):continue
@@ -351,11 +359,11 @@ class Window(QMainWindow):
                 if col==0:item.setData(Qt.UserRole,j['id']); item.setToolTip(j['url'])
                 self.table.setItem(row,col,item)
             progress=QProgressBar(); progress.setRange(0,100); progress.setValue(100 if j['status']=='Completed' else min(100,int(received*100/total)) if total else 0); progress.setFormat('%p%' if total or j['status']=='Completed' else '—'); self.table.setCellWidget(row,3,progress)
-            if sid==j['id']:self.table.selectRow(row)
+            if j['id'] in selected_ids:self.table.selectionModel().select(self.table.model().index(row,0),self.table.selectionModel().SelectionFlag.Select | self.table.selectionModel().SelectionFlag.Rows)
         self.summary.setText(f'{len(self.running)} active   •   {sum(j["status"]=="Completed" for j in self.jobs)} completed')
     def show_details(self):
         j=self.selected()
-        self.details.setPlainText(f'{j["url"]}\n{j.get("error") or j.get("output") or j["folder"]}' if j else 'Select a download to view its details.')
+        self.details.setPlainText((j.get('caption','')+'\n' if j.get('caption') else '')+f'{j["url"]}\n{j.get("error") or j.get("output") or j["folder"]}' if j else 'Select a download to view its details.')
     def tick(self):
         with self.incoming_lock:
             url=self.incoming.pop(0) if self.incoming else None
@@ -404,22 +412,62 @@ class Window(QMainWindow):
             if output and j.get('sync_interval'):j['next_sync']=time.time()+j['sync_interval']
             if output:j.update(total=Path(output).stat().st_size,received=Path(output).stat().st_size,name=Path(output).name)
             self.save();self.render()
+    def selected_jobs(self):
+        ids={self.table.item(index.row(),0).data(Qt.UserRole) for index in self.table.selectionModel().selectedRows() if self.table.item(index.row(),0)}
+        return [job for job in self.jobs if job['id'] in ids]
+    def open_settings(self):
+        dialog=QDialog(self);dialog.setWindowTitle('FetchFlow settings');form=QFormLayout(dialog)
+        folder=QLineEdit(self.settings['folder']);browse=QPushButton('Browse')
+        def choose():
+            path=QFileDialog.getExistingDirectory(dialog,'Default save folder',folder.text())
+            if path:folder.setText(path)
+        browse.clicked.connect(choose);row=QHBoxLayout();row.addWidget(folder);row.addWidget(browse);form.addRow('Save location',row)
+        quick=QCheckBox('Download pasted and browser links immediately');quick.setChecked(self.settings['quick_add']);form.addRow(quick)
+        connections=QSpinBox();connections.setRange(1,12);connections.setValue(self.settings['connections']);form.addRow('Connections',connections)
+        parallel=QSpinBox();parallel.setRange(1,8);parallel.setValue(self.settings['parallel']);form.addRow('Simultaneous downloads',parallel)
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+        if dialog.exec():
+            if not folder.text().strip():return
+            self.settings.update(folder=folder.text().strip(),quick_add=quick.isChecked(),connections=connections.value(),parallel=parallel.value())
+            tmp=APPDIR/'settings.tmp';tmp.write_text(json.dumps(self.settings),encoding='utf-8');os.replace(tmp,APPDIR/'settings.json');self.max_active.setValue(parallel.value())
+    def context_menu(self,pos):
+        item=self.table.itemAt(pos)
+        if item and not item.isSelected():self.table.selectRow(item.row())
+        menu=QMenu(self)
+        for label,fn in [('Pause',self.pause),('Resume / retry',self.resume),('Copy link',self.copy_links),('Open file',self.open_file),('Open folder',self.open_folder),('Delete files and entries',self.remove),('Select all',self.table.selectAll)]:
+            menu.addAction(label,fn)
+        menu.exec(self.table.viewport().mapToGlobal(pos))
+    def copy_links(self):
+        QApplication.clipboard().setText('\n'.join(j['url'] for j in self.selected_jobs()))
     def pause(self):
-        j=self.selected()
-        if not j:return
-        if j['id'] in self.running:self.running[j['id']].set()
-        elif j['status']=='Queued':j['status']='Paused';self.save();self.render()
+        for j in self.selected_jobs():
+            if j['id'] in self.running:self.running[j['id']].set()
+            elif j['status']=='Queued':j['status']='Paused'
+        self.save();self.render()
     def resume(self):
-        j=self.selected()
-        if j and j['status'] in ('Paused','Failed'):j.update(status='Queued',start_at=0,error='');self.save();self.render()
+        for j in self.selected_jobs():
+            if j['status'] in ('Paused','Failed'):j.update(status='Queued',start_at=0,error='',attempts=0)
+        self.save();self.render()
     def remove(self):
-        j=self.selected()
-        if not j:return
-        if j['id'] in self.running: QMessageBox.information(self,'Pause first','Pause the download before removing it.');return
-        if QMessageBox.question(self,'Remove download','Remove this queue entry? Completed files are kept.')==QMessageBox.Yes:
-            work=Path(j['folder'])/('.fetchflow-'+j['id'])
-            if work.is_dir():shutil.rmtree(work)
-            self.jobs.remove(j);self.save();self.render()
+        self.delete_jobs(self.selected_jobs())
+    def remove_all(self):
+        self.delete_jobs(list(self.jobs))
+    def delete_jobs(self,jobs):
+        if not jobs:return
+        if any(j['id'] in self.running for j in jobs):
+            QMessageBox.information(self,'Pause first','Pause active downloads before deleting.');return
+        if QMessageBox.question(self,'Delete downloads',f'Permanently delete {len(jobs)} selected download(s) and their local files?')!=QMessageBox.Yes:return
+        errors=[]
+        for j in jobs:
+            try:
+                output=j.get('output')
+                if output and Path(output).is_file():Path(output).unlink()
+                work=Path(j['folder'])/('.fetchflow-'+j['id'])
+                if work.is_dir():shutil.rmtree(work)
+                self.jobs.remove(j)
+            except OSError as exc:errors.append(str(exc))
+        self.save();self.render()
+        if errors:QMessageBox.warning(self,'Delete failed','\n'.join(errors))
     def open_file(self):
         j=self.selected()
         if j and j.get('output') and Path(j['output']).is_file():os.startfile(j['output'])

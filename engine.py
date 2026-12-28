@@ -37,7 +37,7 @@ def direct_info(url, auth=None):
         r.raise_for_status()
         cd=r.headers.get('Content-Disposition','')
         m=re.search(r"filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)",cd,re.I)
-        name=unquote(next((v for v in m.groups() if v),'')) if m else unquote(Path(urlparse(r.url).path).name)
+        name=unquote(next((v for v in m.groups() if v),'')) if m else unquote(Path(urlparse(r.url).path).name or Path(urlparse(url).path).name)
         total=int(r.headers.get('Content-Range','/0').split('/')[-1]) if r.status_code==206 else int(r.headers.get('Content-Length','0') or 0)
         return {'name':safe_name(name or 'download'),'size':total,'ranges':r.status_code==206 and total>0,'etag':r.headers.get('ETag') or r.headers.get('Last-Modified'), 'mime':r.headers.get('Content-Type','')}
 
@@ -119,10 +119,11 @@ def media_download(job,stop,emit):
     work=folder/('.fetchflow-'+job['id']); work.mkdir(exist_ok=True)
     def hook(d):
         if stop.is_set(): raise Paused()
-        emit({'name':Path(d.get('filename','Media')).name,'received':d.get('downloaded_bytes',0),'total':d.get('total_bytes') or d.get('total_bytes_estimate') or 0,'speed':d.get('speed') or 0,'status':'Processing' if d['status']=='finished' else 'Downloading'})
+        info=d.get('info_dict') or {}
+        emit({'caption':info.get('description') or info.get('title') or '', 'name':Path(d.get('filename','Media')).name,'received':d.get('downloaded_bytes',0),'total':d.get('total_bytes') or d.get('total_bytes_estimate') or 0,'speed':d.get('speed') or 0,'status':'Processing' if d['status']=='finished' else 'Downloading'})
     height=job.get('quality','Best')
     fmt='bestaudio/best' if job.get('format')=='MP3' else ('bv*+ba/best' if height=='Best' else f'bv*[height<={height}]+ba/b[height<={height}]')
-    opts={'format':fmt,'outtmpl':str(work/'%(title).120s [%(id)s].%(ext)s'),'noplaylist':True,'windowsfilenames':True,'continuedl':True,'progress_hooks':[hook],'quiet':True,'no_warnings':True,'socket_timeout':25,'retries':3,'concurrent_fragment_downloads':job.get('connections',4),'ratelimit':job.get('limit',0)*1024 or None}
+    opts={'format':fmt,'outtmpl':str(work/'%(description,title,id).150s.%(ext)s'),'noplaylist':True,'windowsfilenames':True,'continuedl':True,'progress_hooks':[hook],'quiet':True,'no_warnings':True,'socket_timeout':25,'retries':3,'concurrent_fragment_downloads':job.get('connections',4),'ratelimit':job.get('limit',0)*1024 or None}
     ff=tool('ffmpeg')
     if ff: opts['ffmpeg_location']=str(Path(ff).parent)
     if job.get('format')=='MP3':
