@@ -127,7 +127,7 @@ class Window(QMainWindow):
             b=QPushButton(label); b.clicked.connect(fn); actions.addWidget(b)
         actions.addStretch(); self.search=QLineEdit(); self.search.setPlaceholderText('Search downloads'); self.search.textChanged.connect(self.render); actions.addWidget(self.search); mid.addLayout(actions)
         self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['File / URL','Status','Size','Progress','Speed','ETA','Type']); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().hide(); self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch); self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.Stretch); self.table.setColumnWidth(1,110); self.table.setColumnWidth(2,85); self.table.setColumnWidth(4,90); self.table.setColumnWidth(5,70); self.table.setColumnWidth(6,85); self.table.itemDoubleClicked.connect(lambda _:self.open_file()); mid.addWidget(self.table,1)
-        self.details=QLabel('Select a download to view its details.'); self.details.setWordWrap(True); self.table.itemSelectionChanged.connect(self.show_details); mid.addWidget(self.details)
+        self.details=QPlainTextEdit('Select a download to view its details.'); self.details.setReadOnly(True); self.details.setFixedHeight(100); self.details.setLineWrapMode(QPlainTextEdit.WidgetWidth); self.table.itemSelectionChanged.connect(self.show_details); mid.addWidget(self.details)
         self.browser_bridge=BrowserBridge(APPDIR,self.bridge_url,capture=self.capture_url)
         menu=self.menuBar().addMenu('Downloads')
         for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Manage queues',self.manage_queues),('Move selected to queue',self.move_queue),('Pause selected queue',self.pause_selected_queue),('Resume selected queue',self.resume_selected_queue),('Check for updates',self.check_update)]:
@@ -224,7 +224,7 @@ class Window(QMainWindow):
         if not ok or not valid_url(url):return
         types,ok=QInputDialog.getText(self,'File types','Comma-separated extensions',text=DEFAULT_TYPES)
         if not ok:return
-        self.details.setText('Discovering website links…')
+        self.details.setPlainText('Discovering website links…')
         def worker():
             try:self.bridge.advanced.emit('crawl',discover(url,types))
             except Exception as e:self.bridge.advanced.emit('error',str(e))
@@ -332,7 +332,7 @@ class Window(QMainWindow):
         self.summary.setText(f'{len(self.running)} active   •   {sum(j["status"]=="Completed" for j in self.jobs)} completed')
     def show_details(self):
         j=self.selected()
-        self.details.setText(f'{j["url"]}\n{j.get("error") or j.get("output") or j["folder"]}' if j else 'Select a download to view its details.')
+        self.details.setPlainText(f'{j["url"]}\n{j.get("error") or j.get("output") or j["folder"]}' if j else 'Select a download to view its details.')
     def tick(self):
         with self.incoming_lock:
             url=self.incoming.pop(0) if self.incoming else None
