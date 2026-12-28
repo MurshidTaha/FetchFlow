@@ -80,3 +80,7 @@ MIT for FetchFlow source. See THIRD-PARTY.md for bundled libraries and tools.
 | Full native browser integration, unlimited offline mirroring, arbitrary protected-download authentication, automatic extractor patching, advanced antivirus integration and exact proprietary acceleration equivalence | Future work |
 
 
+
+## Automatic browser startup
+
+Install the latest Windows setup before loading the matching extension ZIP. The installer registers a local native messaging host for Chrome, Edge and Firefox. Right-click a link and select Download with FetchFlow; the browser can start the installed desktop app automatically. A manual pairing code remains available as a fallback for portable installations. Reload or remove and re-add older unpacked extensions after upgrading. For source builds, compile NativeHost.cs to FetchFlowHost.exe using the Windows .NET Framework C# compiler with System.Web.Extensions.dll before compiling setup.iss.
