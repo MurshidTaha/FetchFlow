@@ -9,13 +9,13 @@ Copy a URL, focus FetchFlow, press Ctrl+V, and choose the destination and downlo
 Use Pause, Resume / retry, Open file and Open folder. Selecting a failed job shows its error in the scrollable details panel.
 
 3. ENABLE CHROME OR EDGE INTEGRATION
-Keep FetchFlow running. Open Downloads > Browser integration and click Copy pairing code.
+The updated installer automatically launches FetchFlow when the browser sends a link. Manual pairing is a fallback for portable installations. Open Downloads > Browser integration and click Copy pairing code.
 Open chrome://extensions or edge://extensions. Enable Developer mode, click Load unpacked and choose the installed browser-extension folder:
 %LOCALAPPDATA%\Programs\FetchFlow\browser-extension
 If you chose a custom installation folder, use its browser-extension subfolder instead.
 Open the FetchFlow extension's Details > Extension options, paste the pairing code and save. Pin the extension from the browser toolbar if desired.
 Right-click a downloadable link and choose Download with FetchFlow. The app should display the download dialog. You can also click the extension toolbar icon or the FetchFlow button next to a detected video.
-Enable automatic transfer in extension options only if you want FetchFlow to take over browser downloads. The app must be running and paired.
+Enable automatic transfer in extension options only if you want FetchFlow to take over browser downloads. The registered browser launcher starts the app when needed.
 
 4. FIREFOX
 Open about:debugging, select This Firefox > Load Temporary Add-on, then choose manifest.json in the installed firefox-extension folder. Pair using its options. This unsigned temporary extension must be reloaded after a Firefox restart.

@@ -15,7 +15,7 @@ Pair:
 1. Open the FetchFlow desktop app.
 2. Downloads > Browser integration > Copy pairing code.
 3. Open the extension's options, paste the code and click Save.
-4. Keep FetchFlow running.
+4. The updated installer automatically launches FetchFlow when the browser sends a link. Manual pairing is a fallback for portable installations.
 
 Use:
 Right-click a link and select Download with FetchFlow, click the extension toolbar icon, or click the FetchFlow button beside a detected video. The desktop app should open a download dialog.
