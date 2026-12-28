@@ -84,3 +84,5 @@ MIT for FetchFlow source. See THIRD-PARTY.md for bundled libraries and tools.
 ## Automatic browser startup
 
 Install the latest Windows setup before loading the matching extension ZIP. The installer registers a local native messaging host for Chrome, Edge and Firefox. Right-click a link and select Download with FetchFlow; the browser can start the installed desktop app automatically. A manual pairing code remains available as a fallback for portable installations. Reload or remove and re-add older unpacked extensions after upgrading. For source builds, compile NativeHost.cs to FetchFlowHost.exe using the Windows .NET Framework C# compiler with System.Web.Extensions.dll before compiling setup.iss.
+# Branding
+The application icon, splash image, installer artwork and browser extension icons are stored in assets and each extension's icons folder. Run branding_assets.py with Pillow on Windows to regenerate the artwork. The application uses a branded Windows title-bar color where supported, and preserves native window controls.

@@ -7,9 +7,21 @@ from PySide6.QtWidgets import *
 from engine import *
 from browser_bridge import BrowserBridge
 from advanced import discover, synchronize, release_info, fetch_update, VERSION, DEFAULT_TYPES
-from PySide6.QtGui import QAction,QShortcut,QKeySequence
+from PySide6.QtGui import QAction,QShortcut,QKeySequence,QIcon,QPixmap
 from credentials import protect
 from scheduler import DEFAULT,load_queues,save_queues,eligible,minutes
+
+ASSETS=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'assets'
+
+def apply_title_bar(window):
+    if os.name!='nt':return
+    try:
+        import ctypes
+        hwnd=int(window.winId())
+        for attribute,value in ((35,0x482B14),(36,0xFFFFFF),(34,0x482B14)):
+            color=ctypes.c_uint(value)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd),attribute,ctypes.byref(color),ctypes.sizeof(color))
+    except (OSError,AttributeError):pass
 
 APPDIR=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'FetchFlow'
 APPDIR.mkdir(parents=True,exist_ok=True)
@@ -107,14 +119,14 @@ class LogoDialog(QDialog):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle('FetchFlow — Download Manager | Muhammad Taha'); self.resize(1280,760)
+        super().__init__(); self.setWindowTitle('FetchFlow — Download Manager | Muhammad Taha'); self.resize(1280,760); self.setWindowIcon(QIcon(str(ASSETS/'fetchflow.ico')))
         self.jobs=[]; self.running={}; self.paused_queue=False; self.queues=load_queues(APPDIR/'queues.json'); self.schedule_pauses=set(); self.filter='All downloads'; self.bridge=Bridge(); self.bridge.progress.connect(self.update_job); self.bridge.done.connect(self.finished); self.bridge.advanced.connect(self.advanced_result); self.bridge.capture.connect(self.accept_capture)
         try:self.jobs=json.loads(STORE.read_text(encoding='utf-8'))
         except Exception:pass
         for j in self.jobs:
             if j['status'] in ('Downloading','Processing','Starting'):j['status']='Paused'
         root=QWidget(); self.setCentralWidget(root); outer=QVBoxLayout(root); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
-        bar=QFrame(); bar.setObjectName('top'); top=QHBoxLayout(bar); top.setContentsMargins(22,12,22,12); brand=QLabel('↘  FetchFlow'); brand.setObjectName('brand'); top.addWidget(brand); top.addStretch(); self.summary=QLabel(''); top.addWidget(self.summary); outer.addWidget(bar)
+        bar=QFrame(); bar.setObjectName('top'); top=QHBoxLayout(bar); top.setContentsMargins(22,12,22,12); logo=QLabel(); logo.setPixmap(QPixmap(str(ASSETS/'logo.png')).scaled(38,38,Qt.KeepAspectRatio,Qt.SmoothTransformation)); top.addWidget(logo); brand=QLabel('FetchFlow'); brand.setObjectName('brand'); top.addWidget(brand); top.addStretch(); self.summary=QLabel(''); top.addWidget(self.summary); outer.addWidget(bar)
         body=QHBoxLayout(); body.setSpacing(0); outer.addLayout(body,1)
         sidebar=QFrame(); sidebar.setObjectName('sidebar'); sidebar.setFixedWidth(220); side=QVBoxLayout(sidebar); side.setContentsMargins(18,20,18,18)
         self.addbtn=QPushButton('＋  New download'); self.addbtn.setObjectName('primary'); self.addbtn.clicked.connect(self.add); side.addWidget(self.addbtn); side.addSpacing(20)
@@ -132,13 +144,24 @@ class Window(QMainWindow):
         menu=self.menuBar().addMenu('Downloads')
         for label,fn in [('Import URLs',self.batch),('Pause all',self.pause_all),('Resume queue',self.resume_all),('Export URL list',self.export_urls),('Browser integration',self.browser_settings),('Website grabber',self.grab_site),('Manage queues',self.manage_queues),('Move selected to queue',self.move_queue),('Pause selected queue',self.pause_selected_queue),('Resume selected queue',self.resume_selected_queue),('Check for updates',self.check_update)]:
             action=QAction(label,self); action.triggered.connect(fn); menu.addAction(action)
-        self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.3 • Developed by Muhammad Taha'))
+        self.menuBar().addMenu('Help').addAction('About FetchFlow',self.about)
         self.incoming=[]; self.incoming_lock=threading.Lock()
         self.setAcceptDrops(True)
         self.paste_shortcut=QShortcut(QKeySequence('Ctrl+V'),self); self.paste_shortcut.activated.connect(self.paste_urls)
         self.browser_bridge.start()
         self.update_pending=False; QTimer.singleShot(5000,self.check_update_silent)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(700); self.last_clip=QApplication.clipboard().text(); self.render(); self.save()
+    def showEvent(self,event):
+        super().showEvent(event)
+        apply_title_bar(self)
+    def about(self):
+        dialog=QDialog(self);dialog.setWindowTitle('About FetchFlow');dialog.setWindowIcon(self.windowIcon());layout=QVBoxLayout(dialog)
+        logo=QLabel();logo.setPixmap(QPixmap(str(ASSETS/'logo.png')).scaled(88,88,Qt.KeepAspectRatio,Qt.SmoothTransformation));logo.setAlignment(Qt.AlignCenter);layout.addWidget(logo)
+        title=QLabel('FetchFlow '+VERSION);title.setObjectName('heading');title.setAlignment(Qt.AlignCenter);layout.addWidget(title)
+        author=QLabel('Developed by Muhammad Taha');author.setAlignment(Qt.AlignCenter);layout.addWidget(author)
+        layout.addWidget(QLabel('Free Windows download manager and media tools.'))
+        link=QLabel('<a href="https://github.com/MurshidTaha/FetchFlow">Project website and releases</a>');link.setOpenExternalLinks(True);link.setAlignment(Qt.AlignCenter);layout.addWidget(link)
+        button=QPushButton('Close');button.clicked.connect(dialog.accept);layout.addWidget(button);dialog.exec()
     def save(self):
         tmp=STORE.with_suffix('.tmp'); tmp.write_text(json.dumps(self.jobs,indent=2),encoding='utf-8'); os.replace(tmp,STORE)
     def paste_urls(self):
@@ -419,4 +442,13 @@ QListWidget#nav{background:transparent;border:0;outline:none} QListWidget#nav::i
 QLineEdit,QComboBox,QSpinBox{background:white;border:1px solid #cbd5e1;border-radius:5px;padding:7px} QTableWidget{background:white;border:1px solid #dce4ee;gridline-color:#e8edf3;alternate-background-color:#f7faff;selection-background-color:#d7e8ff;selection-color:#183c68} QHeaderView::section{background:#eaf0f7;color:#40556f;font-weight:700;border:0;border-bottom:1px solid #d5dfea;padding:10px} QTableWidget::item{padding:6px} QProgressBar{border:0;border-radius:5px;background:#edf1f6;text-align:center;color:#253a51;margin:10px 6px} QProgressBar::chunk{background:#72a9ed;border-radius:5px} QDialog{background:#f5f7fa} 
 '''
 if __name__=='__main__':
-    app=QApplication(sys.argv);app.setApplicationName('FetchFlow');app.setStyle('Fusion');app.setStyleSheet(STYLE);w=Window();w.show();sys.exit(app.exec())
+    if os.name=='nt':
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('MuhammadTaha.FetchFlow')
+    app=QApplication(sys.argv);app.setApplicationName('FetchFlow');app.setOrganizationName('Muhammad Taha');app.setWindowIcon(QIcon(str(ASSETS/'fetchflow.ico')));app.setStyle('Fusion');app.setStyleSheet(STYLE)
+    splash=QSplashScreen(QPixmap(str(ASSETS/'splash.png')));splash.show();app.processEvents()
+    w=Window()
+    def reveal():
+        w.show();splash.finish(w)
+    QTimer.singleShot(850,reveal)
+    sys.exit(app.exec())

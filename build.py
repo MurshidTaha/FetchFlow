@@ -10,5 +10,5 @@ if not all(tools):
 command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--name", "FetchFlow", "--collect-all", "yt_dlp"]
 for path in tools:
     command += ["--add-binary", f"{path};bin"]
-command.append("app.py")
+command += ["--icon", "assets/fetchflow.ico", "--add-data", "assets;assets", "app.py"]
 subprocess.run(command, cwd=root, check=True)

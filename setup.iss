@@ -1,7 +1,7 @@
 [Setup]
 AppId={{6D3CF568-8FC5-44E5-B443-08A0A86FDAA8}
 AppName=FetchFlow
-AppVersion=1.3.0
+AppVersion=1.4.0
 AppPublisher=Muhammad Taha
 DefaultDirName={localappdata}\Programs\FetchFlow
 DefaultGroupName=FetchFlow
@@ -15,6 +15,9 @@ LZMADictionarySize=131072
 LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=assets\fetchflow.ico
+WizardImageFile=assets\wizard.bmp
+WizardSmallImageFile=assets\wizard-small.bmp
 InfoBeforeFile=QUICK-START.txt
 UninstallDisplayIcon={app}\FetchFlow.exe
 CloseApplications=yes

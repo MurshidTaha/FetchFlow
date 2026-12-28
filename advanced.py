@@ -9,7 +9,7 @@ import requests
 
 from engine import direct_download, direct_info, valid_url, Paused
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 RELEASE_API = "https://api.github.com/repos/MurshidTaha/FetchFlow/releases/latest"
 DEFAULT_TYPES = ".pdf,.zip,.7z,.docx,.xlsx,.pptx,.jpg,.jpeg,.png,.webp,.mp4,.webm"
 
