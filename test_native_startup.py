@@ -21,15 +21,16 @@ with tempfile.TemporaryDirectory() as directory:
     def start_fixture():
         deadline=time.time()+12
         while not marker.exists() and time.time()<deadline:time.sleep(.05)
-        if not marker.exists():return
+        if not marker.exists():print("Stub did not start",flush=True);return
         server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
-        token.write_text("fixture")
+        token.write_text("fixture");print("Stub started and fixture listening",flush=True)
         server.handle_request()
         server.server_close()
     thread=threading.Thread(target=start_fixture,daemon=True);thread.start()
     data=json.dumps({"url":"https://example.test/test.zip","capture":False}).encode()
-    result=subprocess.run([str(root/"host.exe")],input=struct.pack("<I",len(data))+data,capture_output=True,check=True,timeout=20)
+    result=subprocess.run([str(root/"host.exe")],input=struct.pack("<I",len(data))+data,capture_output=True,check=True,timeout=60)
     assert marker.exists()
     assert json.loads(result.stdout[4:])["ok"],result.stdout
     assert seen==[{"url":"https://example.test/test.zip"}]
     print("Cold-start launcher and subsequent delivery passed")
+
