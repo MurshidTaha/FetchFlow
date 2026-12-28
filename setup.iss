@@ -15,6 +15,7 @@ LZMADictionarySize=131072
 LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern
+InfoBeforeFile=QUICK-START.txt
 UninstallDisplayIcon={app}\FetchFlow.exe
 CloseApplications=yes
 [Files]
@@ -24,7 +25,9 @@ Source: "firefox-extension\*"; DestDir: "{app}\firefox-extension"; Flags: ignore
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "QUICK-START.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
+Name: "{group}\FetchFlow Quick Start"; Filename: "{app}\QUICK-START.txt"
 Name: "{group}\FetchFlow"; Filename: "{app}\FetchFlow.exe"
 Name: "{group}\Uninstall FetchFlow"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\FetchFlow"; Filename: "{app}\FetchFlow.exe"; Tasks: desktopicon

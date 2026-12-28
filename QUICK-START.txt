@@ -1,0 +1,33 @@
+FetchFlow Quick Start
+Developed by Muhammad Taha
+
+1. INSTALL AND OPEN
+Run FetchFlow-Setup.exe, follow the wizard, then open FetchFlow from the Start menu. Windows 10/11 x64 is required. Python and FFmpeg are included.
+
+2. DOWNLOAD A FILE OR VIDEO
+Copy a URL, focus FetchFlow, press Ctrl+V, and choose the destination and download type. Auto detects common media sites. Select Media for a supported video page or Direct file for a file URL. Select quality or MP3 if appropriate. Click Add to queue.
+Use Pause, Resume / retry, Open file and Open folder. Selecting a failed job shows its error in the scrollable details panel.
+
+3. ENABLE CHROME OR EDGE INTEGRATION
+Keep FetchFlow running. Open Downloads > Browser integration and click Copy pairing code.
+Open chrome://extensions or edge://extensions. Enable Developer mode, click Load unpacked and choose the installed browser-extension folder:
+%LOCALAPPDATA%\Programs\FetchFlow\browser-extension
+If you chose a custom installation folder, use its browser-extension subfolder instead.
+Open the FetchFlow extension's Details > Extension options, paste the pairing code and save. Pin the extension from the browser toolbar if desired.
+Right-click a downloadable link and choose Download with FetchFlow. The app should display the download dialog. You can also click the extension toolbar icon or the FetchFlow button next to a detected video.
+Enable automatic transfer in extension options only if you want FetchFlow to take over browser downloads. The app must be running and paired.
+
+4. FIREFOX
+Open about:debugging, select This Firefox > Load Temporary Add-on, then choose manifest.json in the installed firefox-extension folder. Pair using its options. This unsigned temporary extension must be reloaded after a Firefox restart.
+
+5. OTHER TOOLS
+Use Downloads > Import URLs for a list of links. Manage queues sets independent schedules and limits. Website grabber discovers matching files for review. Enter a refresh interval for periodic HTTP(S) file synchronization.
+Use Video logo editor with a local video you have permission to edit. Select the logo rectangle and export a separate MP4. Results vary by background and logo position.
+
+6. TROUBLESHOOT
+If the browser shows ERR, open extension options and save the current pairing code again. Close duplicate FetchFlow instances, keep the app running, and reload the extension after an update.
+If a URL fails, select the job to read the reason. Some sites require authorized sign-in or provide no downloadable source. Use content you are permitted to download and edit.
+Update from Downloads > Check for updates.
+
+Documentation and free releases:
+https://github.com/MurshidTaha/FetchFlow

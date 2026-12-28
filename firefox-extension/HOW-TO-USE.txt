@@ -1,0 +1,24 @@
+FetchFlow Browser Extension — Muhammad Taha
+
+Install FetchFlow-Setup.exe first from:
+https://github.com/MurshidTaha/FetchFlow/releases/latest
+
+Extract this ZIP into a folder. Do not load the ZIP directly.
+
+Chrome, Edge, Brave, Opera and Vivaldi:
+Open the browser extensions page, enable Developer mode, select Load unpacked, and choose the extracted folder containing manifest.json.
+
+Firefox:
+Open about:debugging > This Firefox > Load Temporary Add-on. Select manifest.json from the extracted Firefox package. Repeat after browser restart.
+
+Pair:
+1. Open the FetchFlow desktop app.
+2. Downloads > Browser integration > Copy pairing code.
+3. Open the extension's options, paste the code and click Save.
+4. Keep FetchFlow running.
+
+Use:
+Right-click a link and select Download with FetchFlow, click the extension toolbar icon, or click the FetchFlow button beside a detected video. The desktop app should open a download dialog.
+Optional: enable automatic transfer in extension options to intercept browser HTTP(S) downloads.
+
+If ERR appears: close extra FetchFlow instances, reload the extension, then copy and save a fresh pairing code. Use links you are authorized to download.
