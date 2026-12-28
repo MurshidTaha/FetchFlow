@@ -11,7 +11,7 @@ async function send(url, capture = false) {
 }
 async function sendWithStatus(url) {
   try { await send(url); await api.action.setBadgeText({text:"OK"}); }
-  catch (error) { await api.action.setBadgeText({text:"ERR"}); console.warn(error); }
+  catch (error) { await api.action.setBadgeText({text:"ERR"}); await api.action.setTitle({title:'FetchFlow: '+error.message}); if(api.runtime.openOptionsPage) await api.runtime.openOptionsPage(); console.warn(error); }
 }
 api.runtime.onMessage.addListener((message,sender)=>{if(message?.type==='fetchflow-media' && sender.tab) return sendWithStatus(message.url);});
 api.runtime.onInstalled.addListener(() => {

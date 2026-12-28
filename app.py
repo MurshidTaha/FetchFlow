@@ -7,7 +7,7 @@ from PySide6.QtWidgets import *
 from engine import *
 from browser_bridge import BrowserBridge
 from advanced import discover, synchronize, release_info, fetch_update, VERSION, DEFAULT_TYPES
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction,QShortcut,QKeySequence
 from credentials import protect
 from scheduler import DEFAULT,load_queues,save_queues,eligible,minutes
 
@@ -135,11 +135,17 @@ class Window(QMainWindow):
         self.menuBar().addMenu('Help').addAction('About FetchFlow',lambda:QMessageBox.information(self,'About FetchFlow','FetchFlow 1.3 • Developed by Muhammad Taha'))
         self.incoming=[]; self.incoming_lock=threading.Lock()
         self.setAcceptDrops(True)
+        self.paste_shortcut=QShortcut(QKeySequence('Ctrl+V'),self); self.paste_shortcut.activated.connect(self.paste_urls)
         self.browser_bridge.start()
         self.update_pending=False; QTimer.singleShot(5000,self.check_update_silent)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(700); self.last_clip=QApplication.clipboard().text(); self.render(); self.save()
     def save(self):
         tmp=STORE.with_suffix('.tmp'); tmp.write_text(json.dumps(self.jobs,indent=2),encoding='utf-8'); os.replace(tmp,STORE)
+    def paste_urls(self):
+        urls=list(dict.fromkeys(line.strip() for line in QApplication.clipboard().text().splitlines() if valid_url(line.strip())))
+        if len(urls)==1:self.add(urls[0])
+        elif urls:self.add_urls(urls)
+        else:QMessageBox.information(self,'Paste link','Copy a valid download URL first.')
     def add(self,url=''):
         if not isinstance(url,str):url=''
         dialog=AddDialog(self,url)
@@ -259,7 +265,13 @@ class Window(QMainWindow):
             self.update_pending=False
             if kind!='silent-error':QMessageBox.warning(self,'FetchFlow',str(value))
     def browser_settings(self):
-        QMessageBox.information(self,'Browser integration',f'Load the included browser-extension folder in Chrome or Edge developer mode. For Firefox, load the included firefox-extension/manifest.json from about:debugging (temporary installation). Open extension options and enter this pairing code:\n\n{self.browser_bridge.token}\n\nKeep FetchFlow running.')
+        if not self.browser_bridge.server:
+            QMessageBox.warning(self,'Browser integration','Local connection unavailable. Close any other FetchFlow instance and restart.');return
+        dialog=QDialog(self);dialog.setWindowTitle('Pair browser extension');layout=QVBoxLayout(dialog)
+        layout.addWidget(QLabel('Open FetchFlow extension options, paste this code, and save. Keep FetchFlow running.'))
+        token=QLineEdit(self.browser_bridge.token);token.setReadOnly(True);layout.addWidget(token)
+        copy=QPushButton('Copy pairing code');copy.clicked.connect(lambda:QApplication.clipboard().setText(token.text()));layout.addWidget(copy)
+        dialog.exec()
     def batch(self):
         text,ok=QInputDialog.getMultiLineText(self,'Import URLs','Paste one HTTP(S) URL per line')
         if not ok:return
@@ -324,7 +336,8 @@ class Window(QMainWindow):
     def tick(self):
         with self.incoming_lock:
             url=self.incoming.pop(0) if self.incoming else None
-        if url:self.add(url)
+        if url:
+            self.showNormal(); self.raise_(); self.activateWindow(); self.add(url)
         if self.clip.isChecked():
             value=QApplication.clipboard().text().strip()
             if value!=self.last_clip:
